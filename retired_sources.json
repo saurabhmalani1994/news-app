@@ -1,0 +1,5 @@
+{
+  "_note": "Display names of sources dropped from sources.json, so historical output (review lists, old fixtures) can still name them. id -> name.",
+  "kyodo_news": "Kyodo News",
+  "mothership": "Mothership"
+}

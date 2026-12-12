@@ -51,6 +51,7 @@ from fetcher.cluster import CASED_WORD_RE, PROPER_MIN, STOPWORDS, _proper_ratios
 from fetcher.fetch import _plain
 
 RULES_PATH = Path(__file__).resolve().parent.parent / "headline_rules.json"
+RETIRED_PATH = RULES_PATH.parent / "retired_sources.json"
 TERMS = ("original", "complete", "depth", "headline", "locality", "first", "health", "paywall")
 
 ORIGINAL = 20
@@ -258,12 +259,18 @@ def _terms_line(article):
     return ", ".join(f"{t} {v}" for t, v in zip(TERMS, article["bv"]))
 
 
+def retired_names(path=RETIRED_PATH):
+    """id -> display name for sources dropped from sources.json (the `_note` key is skipped)."""
+    doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    return {k: v for k, v in doc.items() if not k.startswith("_")}
+
+
 def review_list(fixture, sources, limit=20):
     """Markdown: the lead and the runner-up of up to `limit` multi-outlet stories, the
     stories with the most outlets first, then by id. Returns (text, stories scored)."""
     articles, clusters = score_fixture(fixture, sources)
     by_id = {a["id"]: a for a in articles}
-    names = {s["id"]: s["name"] for s in sources}
+    names = {**retired_names(), **{s["id"]: s["name"] for s in sources}}
     scored = []
     for cl in clusters:
         members = [by_id[i] for i in cl["article_ids"] if "bv" in by_id[i]]

@@ -240,8 +240,8 @@ def _fetch_with_retry(url, fetch_fn, timeout, retries):
     for _ in range(retries + 1):
         try:
             return fetch_fn(url, timeout=timeout), None
-        except FeedError:
-            last_state = _transport_state("http_error")
+        except FeedError as exc:
+            last_state = _transport_state("http_error", exc.http_code)
         except urllib.error.HTTPError as exc:
             last_state = _transport_state("http_error", exc.code)
         except (socket.timeout, TimeoutError):
@@ -446,12 +446,12 @@ def build_pool_fanout(sources, fetch_results, now, per_source_cap=PER_SOURCE_CAP
             root = parse_xml(data, leniency)
         except FeedError:
             feed_states["parse_error"] += 1
-            run_states[sid] = ("parse_error", 0, None, 200)
+            run_states[sid] = ("parse_error", 0, None, getattr(data, "http_status", None))
             continue
         items, kind = iter_feed_items(root)
         if not items:
             feed_states["empty"] += 1
-            run_states[sid] = ("empty", 0, None, 200)
+            run_states[sid] = ("empty", 0, None, getattr(data, "http_status", None))
             continue
         feed_states["ok"] += 1
         fetched_total += len(items)

@@ -228,6 +228,13 @@ def test_items_fetched_reflects_this_run_only_not_a_running_total():
 # P1-3: HTTP status capture and the 24-run streak line in the publish log.
 # ---------------------------------------------------------------------------
 
+def _with_status(body, status):
+    from fetcher.fetch import FeedBytes
+    out = FeedBytes(body)
+    out.http_status = status
+    return out
+
+
 def _http_err(code):
     return urllib.error.HTTPError("https://one.example/feed.xml", code, "x", {}, None)
 
@@ -236,8 +243,46 @@ def test_http_status_is_recorded_for_http_error_and_empty_runs():
     pool = _run([_src()], _http_err(404), RUN1)
     assert pool["source_health"]["one"]["state"] == "http_error"
     assert pool["source_health"]["one"]["last_http_status"] == 404
-    pool = _run([_src()], EMPTY_FEED, RUN1)
+    pool = _run([_src()], _with_status(EMPTY_FEED, 203), RUN1)
+    assert pool["source_health"]["one"]["last_http_status"] == 203
+    pool = _run([_src()], _with_status(b"<rss><oops", 200), RUN1)
+    assert pool["source_health"]["one"]["state"] == "parse_error"
     assert pool["source_health"]["one"]["last_http_status"] == 200
+
+
+def test_http_status_is_omitted_when_the_fetch_gave_none():
+    # A plain-bytes answer carries no status: the field is left out, never assumed 200.
+    for body in (EMPTY_FEED, b"<rss><oops"):
+        pool = _run([_src()], body, RUN1)
+        assert "last_http_status" not in pool["source_health"]["one"]
+
+
+def test_oversized_feed_records_the_response_status():
+    from fetcher.fetch import FeedError
+    err = FeedError("feed larger than 1 bytes")
+    err.http_code = 200
+    pool = _run([_src()], err, RUN1)
+    assert pool["source_health"]["one"]["state"] == "http_error"
+    assert pool["source_health"]["one"]["last_http_status"] == 200
+    pool = _run([_src()], FeedError("no response"), RUN1)
+    assert "last_http_status" not in pool["source_health"]["one"]
+
+
+def test_fetch_feed_carries_the_real_status(monkeypatch):
+    import io
+    import fetcher.fetch as fetch
+
+    class Resp(io.BytesIO):
+        status = 206
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    monkeypatch.setattr(fetch.urllib.request, "urlopen", lambda *a, **k: Resp(b"<rss/>"))
+    assert fetch.fetch_feed("https://x.example/f").http_status == 206
+    monkeypatch.setattr(fetch, "MAX_BYTES", 3)
+    with pytest.raises(fetch.FeedError) as ei:
+        fetch.fetch_feed("https://x.example/f")
+    assert ei.value.http_code == 206
 
 
 def test_http_status_is_absent_on_timeout_and_ok():
