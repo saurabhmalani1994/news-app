@@ -7,7 +7,11 @@ import assert from "node:assert/strict";
 
 import { MemoryStorage } from "../../app/static/js/profile/store.js";
 
-const flush = async () => { for (let i = 0; i < 40; i++) await new Promise((resolve) => setImmediate(resolve)); };
+// crypto.subtle digests run off the main thread, so a fixed count of turns is not
+// enough on a busy machine: turn until `done` holds (or 2000 turns pass).
+const flush = async (done = () => false) => {
+  for (let i = 0; i < 2000 && !done(); i++) await new Promise((resolve) => setImmediate(resolve));
+};
 
 test("signed_out stops the scheduler until the online event", async () => {
   const storage = new MemoryStorage();
@@ -41,7 +45,7 @@ test("signed_out stops the scheduler until the online event", async () => {
   lapsed = false;
   handlers["window:online"]();
   mock.timers.tick(0);
-  await flush();
+  await flush(() => storage.getItem("almanac.interests.sync.v1") !== null);
   assert.deepEqual(puts, ["PUT", "PUT"], "online clears the stop and the sync resumes");
   assert.notEqual(storage.getItem("almanac.interests.sync.v1"), null, "and is recorded as sent");
   mock.timers.reset();

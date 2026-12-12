@@ -10,9 +10,9 @@
 // login cookie with a 302 and adds a signed JWT (Cf-Access-Jwt-Assertion) to every
 // request it lets through. This function trusts neither alone: it verifies that JWT's
 // RS256 signature against the Access team's own certs, its issuer, audience and time,
-// and refuses (401 with no JWT, 403 with a bad one) before touching storage. The email
-// comes from Cf-Access-Authenticated-User-Email and must equal the verified token's own
-// (the token's alone when Access sends no such header).
+// and refuses (401 with no JWT, 403 with a bad one, 503 when the certs cannot be read)
+// before touching storage. The email comes from Cf-Access-Authenticated-User-Email and
+// must equal the verified token's own (the token's alone when Access sends no such header).
 //
 // A PUT is checked in full before it is stored: at most 8 KB, JSON, exactly v 1 and a
 // queries list of at most 25 {q, tag}, each q 1 to 100 characters with no control
@@ -149,13 +149,25 @@ export async function accessIdentity(request, env = {}, deps = {}) {
   const nowMs = (deps.now || Date.now)();
   const teamDomain = env.ACCESS_TEAM_DOMAIN || ACCESS_TEAM_DOMAIN;
   const aud = env.ACCESS_AUD || ACCESS_AUD;
-  const getKeys = deps.getKeys || ((force) => teamKeys(teamDomain, deps.fetch || fetch, nowMs, force));
+  const readKeys = deps.getKeys || ((force) => teamKeys(teamDomain, deps.fetch || fetch, nowMs, force));
+  // P1 review S1: when the team's keys cannot be read, the token was never judged, so
+  // the answer is a 503 the phone retries, not a 403 it could take for a lapsed sign-in.
+  let keysFailed = false;
+  const getKeys = async (force) => {
+    try {
+      return await readKeys(force);
+    } catch (error) {
+      keysFailed = true;
+      throw error;
+    }
+  };
   let claims = null;
   try {
     claims = await verifyAccessJwt(token, { teamDomain, aud, getKeys, nowMs });
   } catch {
     claims = null;
   }
+  if (keysFailed) return { ok: false, status: 503, error: "Access keys could not be read", reason: "auth_unavailable" };
   if (!claims) return { ok: false, status: 403, error: "Access token refused" };
   const verified = claims.email.trim().toLowerCase();
   const email = String(request.headers.get("cf-access-authenticated-user-email") || verified).trim().toLowerCase();
@@ -268,7 +280,7 @@ export async function handle(request, env = {}, deps = {}) {
   const method = request.method;
   if (method !== "GET" && method !== "PUT") return reply(405, { error: "GET or PUT only" }, { allow: "GET, PUT" });
   const who = await accessIdentity(request, env, deps);
-  if (!who.ok) return reply(who.status, { error: who.error });
+  if (!who.ok) return reply(who.status, { error: who.error, ...(who.reason ? { reason: who.reason } : {}) });
   const { email } = who;
   const kv = env.INTERESTS;
   if (!kv) return reply(503, { error: "storage is not bound yet" });

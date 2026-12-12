@@ -38,3 +38,21 @@ def test_banner_text_reads_exactly_as_the_brief_says(dist):
 def test_banner_script_ships_and_is_precached(dist):
     assert (dist / "js" / "access-lapse.js").is_file()
     assert "/js/access-lapse.js" in (dist / "sw.js").read_text(encoding="utf-8")
+
+
+def test_a_404_page_ships_so_a_missing_json_file_is_not_the_index_page(dist):
+    """P1 review S2: without a top-level 404.html Pages serves index.html as a 200 for a
+    missing jev.json or reserve file. The 404 page is static, small and not precached."""
+    page = (dist / "404.html").read_text(encoding="utf-8")
+    assert "<title>Not found</title>" in page
+    assert "<script" not in page
+    assert "/404" not in (dist / "sw.js").read_text(encoding="utf-8")
+
+
+def test_banner_css_sits_above_the_bottom_nav_in_tokens():
+    """P1 review N5: not over the masthead or the reader and sheet controls."""
+    css = (ROOT / "app" / "static" / "style.css").read_text(encoding="utf-8")
+    block = re.search(r"\.signin-banner \{(.*?)\}", css, re.S).group(1)
+    assert "bottom: calc(var(--chrome-bottom-nav)" in block
+    assert "z-index: 1;" in block
+    assert "var(--color-nav-surface)" in block and "#" not in block

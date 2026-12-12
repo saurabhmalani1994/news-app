@@ -255,6 +255,19 @@ TOAST = """<div class="toast" id="toast" role="status" aria-live="polite" hidden
 # Cloudflare Access session has lapsed. Static text; the button reloads the page.
 SIGNIN_BANNER = """<p class="signin-banner" id="signin-banner" role="alert" hidden>Your sign-in has expired. <button class="signin-banner-link" id="signin-banner-link" type="button">Sign in again</button></p>"""
 
+NOT_FOUND_PAGE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Not found</title>
+</head>
+<body>
+<p>Not found. <a href="/">Almanac</a></p>
+</body>
+</html>
+"""
+
 # S25: an article opens in the reader only when it has a body file (S22 has_body) and a
 # link out; the id is the contract's article id shape, so it can only ever name a file
 # under bodies/.
@@ -1097,6 +1110,10 @@ def main(argv=None):
     (out / "health.html").write_text(render_health(pool, jev=jev, keep=keep), encoding="utf-8")
     # U2: the You page's source picker reads names, groups, leans and health from here.
     write_source_catalog(pool, out)
+    # P1 review S2: with a top-level 404.html, Pages answers a missing file (jev.json when
+    # the shadow step skipped, a reserve file) with a 404, not the index page as a 200,
+    # which the phone took for the file and for a login page. Not precached.
+    (out / "404.html").write_text(NOT_FOUND_PAGE, encoding="utf-8")
     # S37: the CSP and other security headers, for the pages just written (app.csp).
     pages = {page.name: page.read_text(encoding="utf-8") for page in sorted(out.glob("*.html"))}
     (out / "_headers").write_text(headers_file(pages), encoding="utf-8")

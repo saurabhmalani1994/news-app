@@ -4,7 +4,7 @@
 // page never trusts the network more than the function does.
 
 import { normalizeAnswers } from "./contract.js";
-import { confirmLapse, isAccessLapse, isLapseFetchError, reportLapse } from "../access-lapse.js";
+import { checkLapse, confirmLapse, isLapseFetchError } from "../access-lapse.js";
 
 export const TIMEOUT_MS = 12_000;
 
@@ -36,19 +36,21 @@ export async function askJev(state, questions, { fetchImpl = globalThis.fetch, t
     response = await fetchImpl("/api/jev", {
       method: "POST",
       credentials: "same-origin",
+      redirect: "manual", // N3: Access's login hop comes back as an opaqueredirect
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ v: 1, state, questions }),
       signal: controller.signal,
     });
   } catch (error) {
-    // a cross-origin login hop fails as a TypeError, so is a dead network: probe to tell
+    // a dead network and (with redirects followed) a login hop both throw: probe to tell
     if (isLapseFetchError(error, online)) await confirmLapse({ fetchImpl: probeImpl, online });
     throw new JevError("no_answer");
   } finally {
     clearTimeout(timer);
   }
-  // Access answers a lapsed session with a redirect to its login page.
-  if (isAccessLapse(response)) { reportLapse(); throw new JevError("signed_out"); }
+  // Access answers a lapsed session with a redirect to its login page; a 401 or 403 is
+  // confirmed by the probe first, since the function's own "same origin only" is a 403.
+  if (await checkLapse(response, { expectJson: true, fetchImpl: probeImpl, online })) throw new JevError("signed_out");
   if (response.status === 503) {
     let reason = "";
     try {
@@ -56,6 +58,7 @@ export async function askJev(state, questions, { fetchImpl = globalThis.fetch, t
     } catch {
       reason = "";
     }
+    if (reason === "auth_unavailable") throw new JevError("no_answer", reason); // S1: try again
     throw new JevError(reason === "paused" ? "paused" : "not_set_up"); // J40
   }
   if (response.status === 429) throw new JevError("budget"); // J25: the phone's daily budget
@@ -75,8 +78,8 @@ export async function askJev(state, questions, { fetchImpl = globalThis.fetch, t
   try {
     data = await response.json();
   } catch {
-    reportLapse(); // login HTML where JSON was expected
-    throw new JevError("signed_out");
+    // N3: login HTML was checked above (checkLapse); anything else unreadable is no answer
+    throw new JevError("no_answer");
   }
   const { answers, missing } = normalizeAnswers(questions, data);
   return { answers, missing, model: typeof data?.model === "string" ? data.model : "" };

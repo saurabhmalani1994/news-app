@@ -20,6 +20,7 @@
 // Signals: opening counts as opened for the lead's story (R17), as the reader does.
 // Settling on any other version records `compared` (history/compared.js), which feeds
 // no ranking term.
+import { watchedFetch } from "./access-lapse.js";
 import {
   MIN_MARK_VERSIONS, buildVersions, faceOf, markSegments, uniqueWords, versionsContext, withWordMarks, wordMarksOn,
 } from "./versions.js";
@@ -130,7 +131,7 @@ function storedProfile() {
 let schemaPromise = null;
 function loadSchema() {
   if (!schemaPromise) {
-    schemaPromise = fetch("profile.schema.json", { credentials: "same-origin" })
+    schemaPromise = watchedFetch("profile.schema.json", { credentials: "same-origin" })
       .then((r) => { if (!r.ok) throw new Error(`schema ${r.status}`); return r.json(); })
       .catch((error) => { schemaPromise = null; throw error; });
   }
