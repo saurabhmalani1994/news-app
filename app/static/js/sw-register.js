@@ -15,6 +15,12 @@
 // the Access cookie. When the new worker takes the page over, every photo that had
 // failed under the old one is asked for again, so photos show on this same launch.
 if ("serviceWorker" in navigator) {
+  // P1-1: the worker serves its cached copy when Cloudflare Access has lapsed, and says
+  // so here; the sign-in banner (js/access-lapse.js) is the page's answer.
+  navigator.serviceWorker.addEventListener("message", (event) => {
+    if (event.data?.type !== "access-lapse") return;
+    import("./access-lapse.js").then((mod) => mod.reportLapse()).catch(() => {});
+  });
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     for (const img of document.images) {
       const src = img.getAttribute("src");

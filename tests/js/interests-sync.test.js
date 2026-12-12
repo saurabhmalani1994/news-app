@@ -100,14 +100,16 @@ test("sync: sends once, then not again until the value changes or a day passes",
   assert.equal(await syncInterests({ storage, fetchImpl, now }), "sent", "a day later it is sent again");
 });
 
-test("sync: offline waits, a failure or redirect is not recorded, and the next try sends", async () => {
+test("sync: offline waits, a failure or a login redirect is not recorded, and the next try sends", async () => {
   const storage = new MemoryStorage();
   storeProfile(storage, profileWith((x) => { x.topics.p_sodium_battery = phrase("sodium battery"); }));
   const none = fakeFetch();
   assert.equal(await syncInterests({ storage, fetchImpl: none, online: false }), "offline");
   assert.equal(none.calls.length, 0);
   for (const answer of [new TypeError("network"), { ok: false, status: 503 }, { ok: false, status: 0, type: "opaqueredirect" }]) {
-    assert.equal(await syncInterests({ storage, fetchImpl: fakeFetch(() => answer) }), "failed");
+    // P1-1: a login redirect is now named "signed_out" (and shows the sign-in banner)
+    const expected = answer.type === "opaqueredirect" ? "signed_out" : "failed";
+    assert.equal(await syncInterests({ storage, fetchImpl: fakeFetch(() => answer), onLapse: () => {} }), expected);
     assert.equal(storage.getItem(SYNC_KEY), null);
   }
   assert.equal(await syncInterests({ storage, fetchImpl: fakeFetch() }), "sent");

@@ -27,6 +27,7 @@ import { buildDefaultProfile } from "./profile/default-profile.js";
 import { STANDING_DEFAULTS } from "./standing.js";
 import { QUERIES_MAX, QUERY_MAX, isPhraseTopic, normalizeQuery, phraseQuery, storyQuery } from "./phrase.js";
 import { rulesFromPayload, workPayloadRules } from "./work-watch.js";
+import { isAccessLapse, reportLapse } from "./access-lapse.js";
 
 export const ENDPOINT = "/api/interests";
 export const SYNC_KEY = "almanac.interests.sync.v1";
@@ -78,9 +79,10 @@ export async function watchPayload(profile, subtle = globalThis.crypto.subtle) {
 
 /** B11: the server's stored work rules (as profile rules), or null when there are none
  * or the read failed. */
-export async function serverWorkRules(fetchImpl) {
+export async function serverWorkRules(fetchImpl, onLapse = null) {
   try {
     const response = await fetchImpl(ENDPOINT, { method: "GET", credentials: "same-origin", redirect: "manual", cache: "no-store" });
+    if (isAccessLapse(response, { expectJson: true })) onLapse?.();
     if (!response || !response.ok) return null;
     const value = await response.json();
     return value && value.v === 2 && Array.isArray(value.work) && value.work.length ? rulesFromPayload(value.work) : null;
@@ -101,16 +103,20 @@ function storedProfile(storage) {
 /**
  * One sync check, for the stored profile (or the default one, whose two standing
  * stories are on, when nothing is stored yet). Returns "same" (already sent),
- * "offline", "failed" (a network error, a non-2xx answer or an Access login redirect,
- * kept for a later try) or "sent".
+ * "offline", "failed" (a network error or a non-2xx answer, kept for a later try),
+ * "signed_out" (an Access login redirect, 401 or 403, or login HTML: the banner is
+ * shown through onLapse, the edit stays on the phone and nothing is stored as sent) or
+ * "sent".
  */
-export async function syncInterests({ storage, fetchImpl, now = Date.now, online = true, subtle = globalThis.crypto.subtle, adopt = null }) {
+export async function syncInterests({ storage, fetchImpl, now = Date.now, online = true, subtle = globalThis.crypto.subtle, adopt = null, onLapse = reportLapse }) {
+  let lapsed = false;
   let profile = storedProfile(storage) || buildDefaultProfile();
   if (adopt && online && !Array.isArray(profile.work_watch)) {
-    const rules = await serverWorkRules(fetchImpl);
+    const rules = await serverWorkRules(fetchImpl, () => { lapsed = true; });
     const adopted = rules ? await adopt(rules) : null;
     if (adopted) profile = adopted;
   }
+  if (lapsed) { onLapse(); return "signed_out"; }
   const body = JSON.stringify(await watchPayload(profile, subtle));
   const sum = hex(await digest(body, subtle));
   let state = {};
@@ -126,6 +132,7 @@ export async function syncInterests({ storage, fetchImpl, now = Date.now, online
   } catch {
     return "failed";
   }
+  if (isAccessLapse(response, { expectJson: true })) { onLapse(); return "signed_out"; }
   if (!response || !response.ok) return "failed";
   try { storage.setItem(SYNC_KEY, JSON.stringify({ sum, at: now() })); } catch { /* sent anyway */ }
   return "sent";
@@ -139,6 +146,7 @@ let again = false;
 let failures = 0;
 let started = false;
 let adoptFn = null;
+let signedOut = false; // after a lapse: no retries until the next page load or online event
 
 async function run() {
   if (running) { again = true; return; }
@@ -152,13 +160,14 @@ async function run() {
     running = false;
   }
   if (again) { again = false; scheduleSync(0); return; }
+  if (result === "signed_out") { signedOut = true; failures = 0; return; }
   if (result === "failed") scheduleSync(RETRY_MS[Math.min(failures++, RETRY_MS.length - 1)]);
   else if (result !== "offline") failures = 0;
 }
 
 /** Checks (and sends if needed) after `delay` ms; a later call restarts the wait. */
 export function scheduleSync(delay = DEBOUNCE_MS) {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || signedOut) return;
   clearTimeout(timer);
   timer = setTimeout(run, delay);
 }
@@ -170,7 +179,7 @@ export function startSync(delay = 3000, { adopt = null } = {}) {
   if (adopt) adoptFn = adopt;
   if (typeof window === "undefined" || started) return;
   started = true;
-  addEventListener("online", () => scheduleSync(0));
+  addEventListener("online", () => { signedOut = false; scheduleSync(0); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") scheduleSync(); });
   scheduleSync(delay);
 }

@@ -1,0 +1,40 @@
+"""P1-1: every page shell carries the hidden sign-in banner that js/access-lapse.js shows
+when the Cloudflare Access session lapses: role="alert", the exact words, a button that
+reloads the page, and nothing dynamic in it."""
+import re
+from pathlib import Path
+
+import pytest
+
+from app import build
+
+ROOT = Path(__file__).resolve().parent.parent
+GOLDEN = ROOT / "tests" / "fixtures" / "golden_pool.json"
+BANNER = re.compile(
+    r'<p class="signin-banner" id="signin-banner" role="alert" hidden>Your sign-in has expired\. '
+    r'<button class="signin-banner-link" id="signin-banner-link" type="button">Sign in again</button></p>'
+)
+
+
+@pytest.fixture(scope="module")
+def dist(tmp_path_factory):
+    out = tmp_path_factory.mktemp("signin")
+    assert build.main(["--pool", str(GOLDEN), "--out", str(out)]) == 0
+    return out
+
+
+@pytest.mark.parametrize("page", ["index.html", "health.html", "profile.html"])
+def test_page_carries_the_hidden_banner_once(dist, page):
+    html = (dist / page).read_text(encoding="utf-8")
+    assert len(BANNER.findall(html)) == 1, page
+
+
+def test_banner_text_reads_exactly_as_the_brief_says(dist):
+    html = (dist / "index.html").read_text(encoding="utf-8")
+    m = re.search(r'<p class="signin-banner"[^>]*>(.*?)</p>', html)
+    assert re.sub(r"<[^>]+>", "", m.group(1)) == "Your sign-in has expired. Sign in again"
+
+
+def test_banner_script_ships_and_is_precached(dist):
+    assert (dist / "js" / "access-lapse.js").is_file()
+    assert "/js/access-lapse.js" in (dist / "sw.js").read_text(encoding="utf-8")
