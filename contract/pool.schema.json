@@ -312,7 +312,7 @@
         "consecutive_error": {"type": "integer", "minimum": 0},
         "items_fetched": {"type": "integer", "minimum": 0},
         "unhealthy": {"type": "boolean"},
-        "last_http_status": {"description": "P1-3: the HTTP status of this run's fetch when one is known (the error status for http_error, 200 for an empty or unparseable response). Absent when unknown, as for a timeout.", "type": "integer", "minimum": 100}
+        "last_http_status": {"description": "P1-3: the HTTP status of this run's fetch when one is known (the error status for http_error, the response status for an empty or unparseable feed and for an oversized one). Absent when the fetch gave no status, as for a timeout or a fetch that never produced a response.", "type": "integer", "minimum": 100}
       }
     },
     "source_health_map": {
