@@ -4,6 +4,7 @@
 // page never trusts the network more than the function does.
 
 import { normalizeAnswers } from "./contract.js";
+import { confirmLapse, isAccessLapse, isLapseFetchError, reportLapse } from "../access-lapse.js";
 
 export const TIMEOUT_MS = 12_000;
 
@@ -26,7 +27,7 @@ export class JevError extends Error {
 }
 
 /** {answers, missing, model} for `questions` about `state`, or throws a JevError. */
-export async function askJev(state, questions, { fetchImpl = globalThis.fetch, timeoutMs = TIMEOUT_MS, online = globalThis.navigator?.onLine } = {}) {
+export async function askJev(state, questions, { fetchImpl = globalThis.fetch, timeoutMs = TIMEOUT_MS, online = globalThis.navigator?.onLine, probeImpl = globalThis.fetch } = {}) {
   if (online === false) throw new JevError("offline");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -39,13 +40,15 @@ export async function askJev(state, questions, { fetchImpl = globalThis.fetch, t
       body: JSON.stringify({ v: 1, state, questions }),
       signal: controller.signal,
     });
-  } catch {
+  } catch (error) {
+    // a cross-origin login hop fails as a TypeError, so is a dead network: probe to tell
+    if (isLapseFetchError(error, online)) await confirmLapse({ fetchImpl: probeImpl, online });
     throw new JevError("no_answer");
   } finally {
     clearTimeout(timer);
   }
   // Access answers a lapsed session with a redirect to its login page.
-  if (response.redirected || response.status === 401 || response.status === 403) throw new JevError("signed_out");
+  if (isAccessLapse(response)) { reportLapse(); throw new JevError("signed_out"); }
   if (response.status === 503) {
     let reason = "";
     try {
@@ -72,6 +75,7 @@ export async function askJev(state, questions, { fetchImpl = globalThis.fetch, t
   try {
     data = await response.json();
   } catch {
+    reportLapse(); // login HTML where JSON was expected
     throw new JevError("signed_out");
   }
   const { answers, missing } = normalizeAnswers(questions, data);

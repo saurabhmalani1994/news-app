@@ -121,6 +121,21 @@ function isCacheable(response) {
   return Boolean(response) && response.type !== "error";
 }
 
+/** P1-1: the worker cannot show anything, so it tells the open pages that Cloudflare Access
+ * answered with a login or a refusal; sw-register.js passes it on to the sign-in banner.
+ * The cached copy is still served. */
+async function notifyLapse() {
+  try {
+    for (const client of await self.clients.matchAll({ type: "window" })) client.postMessage({ type: "access-lapse" });
+  } catch {
+    // no pages to tell
+  }
+}
+
+function isRefusal(response) {
+  return Boolean(response) && (response.status === 401 || response.status === 403);
+}
+
 const HOME_URL = new URL("/", self.location.origin).href;
 
 /** The key a page is cached under: the canonical pretty URL Pages serves it at, with
@@ -165,6 +180,7 @@ async function pageNetworkFirst(event) {
   const first = await Promise.race([network.catch(() => undefined), timedOut]);
   clearTimeout(timer);
   if (first && (first.ok || first.type === "opaqueredirect")) return first;
+  if (isRefusal(first)) await notifyLapse(); // Access refused: the cached page still shows, with the banner
   const cached = await cachedPage(await caches.open(SHELL_CACHE), request.url);
   if (cached) return cached;
   return first || network; // nothing cached: the network's own answer, or its error
@@ -193,15 +209,22 @@ async function poolNetworkFirst(request) {
   const cache = await caches.open(POOL_CACHE);
   let response;
   try {
-    response = await fetch(request);
+    // P1-1: redirects are not followed, so Access's login hop shows as an opaqueredirect
+    // (a followed cross-origin hop would only fail as an opaque network error).
+    response = await fetch(request, { redirect: "manual" });
   } catch {
     response = undefined;
+  }
+  if (isRefusal(response)) { // P1-1: Access answering 401/403 is a lapse too
+    await notifyLapse();
+    return (await cache.match(request)) || Response.error();
   }
   const failed = !response || response.redirected || response.type === "opaqueredirect";
   if (!failed) {
     if (isCacheable(response) && response.ok) await cache.put(request, response.clone());
     return response;
   }
+  if (response) await notifyLapse(); // a redirect or opaqueredirect: the login page
   return (await cache.match(request)) || Response.error();
 }
 

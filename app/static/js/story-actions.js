@@ -48,6 +48,7 @@ import { standingStatus, withStandingAdded, commitEdit, withWorkAdopted } from "
 import { suggestStanding } from "./story-keywords.js";
 import { standingForm, standingMessage } from "./standing-form.js";
 import { scheduleSync, startSync } from "./interests-sync.js";
+import { isAccessLapse, reportLapse } from "./access-lapse.js";
 import { pageInput } from "./page-input.js";
 import { orderToday, readOrder } from "./today-order.js";
 import { raisedTopics, loadReserve, mergeReserve, reserveRow, addedMessage } from "./reserve.js";
@@ -92,7 +93,7 @@ let schemaPromise = null;
 function loadSchema() {
   if (!schemaPromise) {
     schemaPromise = fetch("profile.schema.json", { credentials: "same-origin" })
-      .then((r) => { if (!r.ok) throw new Error(`schema ${r.status}`); return r.json(); });
+      .then((r) => { if (isAccessLapse(r, { expectJson: true })) reportLapse(); if (!r.ok) throw new Error(`schema ${r.status}`); return r.json(); });
   }
   return schemaPromise;
 }
@@ -312,7 +313,7 @@ let hourlyPromise = null;
 function hourlyDoc() {
   if (!hourlyPromise) {
     hourlyPromise = fetch("jev.json", { credentials: "same-origin" })
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => { if (isAccessLapse(r, { expectJson: true })) reportLapse(); return r.ok ? r.json() : null; })
       .catch(() => null);
   }
   return hourlyPromise;

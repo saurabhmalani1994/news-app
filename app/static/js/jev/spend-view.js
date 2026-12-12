@@ -3,6 +3,8 @@
 // today against their daily lane. Set as text; the row stays hidden when there is
 // nothing to show (offline, not signed in, the free route).
 
+import { isAccessLapse, reportLapse } from "../access-lapse.js";
+
 const row = document.getElementById("jev-phone-spend");
 const value = document.getElementById("jev-phone-spend-value");
 
@@ -10,6 +12,7 @@ async function fill() {
   if (!row || !value) return;
   try {
     const res = await fetch("/api/jev", { credentials: "same-origin", cache: "no-store" });
+    if (isAccessLapse(res, { expectJson: true })) reportLapse();
     if (!res.ok || res.redirected) return;
     const budget = (await res.json())?.phone_budget;
     if (!budget || typeof budget.cap_usd !== "number") return;

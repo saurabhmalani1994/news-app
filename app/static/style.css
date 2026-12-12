@@ -3094,6 +3094,45 @@ body {
   }
 }
 
+/* P1-1: the sign-in banner, persistent (no timer), pinned to the top below the status
+   bar, the toast's surface and type. The button is the 48px tap target. */
+.signin-banner {
+  position: fixed;
+  top: env(safe-area-inset-top);
+  left: 0;
+  right: 0;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  min-height: 48px;
+  margin: 0;
+  padding: 0 var(--space-gutter);
+  background: #3A3A3A;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 500;
+  color: #F8F8F8;
+}
+
+.signin-banner[hidden] {
+  display: none;
+}
+
+.signin-banner-link {
+  min-height: 48px;
+  min-width: 48px;
+  padding: 0 4px;
+  border-style: none;
+  background: transparent;
+  font: inherit;
+  font-weight: 700;
+  color: inherit;
+  text-decoration: underline;
+  -webkit-tap-highlight-color: transparent;
+}
+
 /* S24: thumbs at the end of the reader, the same quiet icon-button language as the
    reader bar below it. */
 .reader-thumbs {

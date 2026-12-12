@@ -58,6 +58,7 @@ import { buildDefaultProfile } from "./profile/default-profile.js";
 import { migrateProfile } from "./profile/migrate.js";
 import { formatDiff } from "./profile/diff.js";
 import { showToast, hideToast } from "./toast.js";
+import { confirmLapse, isAccessLapse, isLapseFetchError, reportLapse } from "./access-lapse.js";
 import {
   LEVELS, levelOf, levelWord, withTopicLevel, withTopicField, withTopicMuted, boostsForTopic,
   withBoostAmount, withBoostRemoved, withStandingField, summariesMode, withSummaries, jevOtherSideOn, withJevOtherSide,
@@ -128,6 +129,7 @@ const FRONT_WAIT_MS = 4000;
 let front; // undefined while the read runs, then {input, rows}, or null when it failed
 const frontReady = fetch("/")
   .then((response) => {
+    if (isAccessLapse(response)) reportLapse();
     if (!response.ok || response.redirected) throw new Error(`front page ${response.status}`);
     return response.text();
   })
@@ -139,6 +141,7 @@ const frontReady = fetch("/")
     front = { input, rows };
   })
   .catch((err) => {
+    if (isLapseFetchError(err)) confirmLapse();
     console.warn("You page: the front page's stories could not be read", err);
     front = null;
   });
@@ -397,6 +400,7 @@ function switchRow(key, label, sub, checked, onToggle) {
 
 async function loadJson(path) {
   const response = await fetch(path);
+  if (isAccessLapse(response, { expectJson: true })) reportLapse();
   if (!response.ok) throw new Error(`could not load ${path}: ${response.status}`);
   return response.json();
 }
