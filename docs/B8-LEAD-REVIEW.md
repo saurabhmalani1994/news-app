@@ -164,7 +164,7 @@ text).
 
 ## 18. st-f35-parts-investigation (2 versions, 2 outlets)
 
-- **Lead, 39**: Kyodo News, "Pentagon investigates after China obtains parts from F-35 stealth fighter jet" (2026-09-24T07:00:00Z)
+- **Lead, 39**: kyodo_news, "Pentagon investigates after China obtains parts from F-35 stealth fighter jet" (2026-09-24T07:00:00Z)
   - original 20, complete 7, depth 0, headline 2, locality 0, first 10, health 0, paywall 0
 - **Runner-up, 33**: Al Jazeera, "Has China received US F-35 parts by diverting an Australian shipment?" (2026-09-24T13:36:22Z)
   - original 20, complete 7, depth 0, headline 2, locality 0, first 4, health 0, paywall 0

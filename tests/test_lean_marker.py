@@ -154,12 +154,12 @@ def test_read_here_other_outlet_name_is_escaped_text():
 def test_catalog_carries_lean_basis_only_for_sources_with_a_marker():
     pool = {"generated_at": "2026-09-24T00:00:00Z",
             "sources": [{"id": "npr", "name": "NPR"}, {"id": "al_jazeera", "name": "Al Jazeera"},
-                        {"id": "kyodo_news", "name": "Kyodo News"}, {"id": "not_in_repo", "name": "X"}]}
+                        {"id": "yonhap", "name": "Yonhap News"}, {"id": "not_in_repo", "name": "X"}]}
     data = catalog(pool)
     # U3: a non-us outlet shows its country as its marker, so its sheet has a basis too.
-    assert set(data["lean_basis"]) == {"npr", "al_jazeera", "kyodo_news"}
+    assert set(data["lean_basis"]) == {"npr", "al_jazeera", "yonhap"}
     rows = {r["id"]: r for r in data["sources"]}
-    assert rows["kyodo_news"]["country"] == "JP" and "country" not in rows["not_in_repo"]
+    assert rows["yonhap"]["country"] == "KR" and "country" not in rows["not_in_repo"]
     assert data["lean_basis"]["npr"].startswith("research/")
     assert all("lean_basis" not in row for row in data["sources"]), "rows keep the picker's compact shape"
 

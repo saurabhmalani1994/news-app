@@ -222,3 +222,45 @@ def test_items_fetched_reflects_this_run_only_not_a_running_total():
     pool2 = _run(sources, EMPTY_FEED, RUN2, previous_health=pool1["source_health"],
                  previous_pool_status="ok")
     assert pool2["source_health"]["one"]["items_fetched"] == 0
+
+
+# ---------------------------------------------------------------------------
+# P1-3: HTTP status capture and the 24-run streak line in the publish log.
+# ---------------------------------------------------------------------------
+
+def _http_err(code):
+    return urllib.error.HTTPError("https://one.example/feed.xml", code, "x", {}, None)
+
+
+def test_http_status_is_recorded_for_http_error_and_empty_runs():
+    pool = _run([_src()], _http_err(404), RUN1)
+    assert pool["source_health"]["one"]["state"] == "http_error"
+    assert pool["source_health"]["one"]["last_http_status"] == 404
+    pool = _run([_src()], EMPTY_FEED, RUN1)
+    assert pool["source_health"]["one"]["last_http_status"] == 200
+
+
+def test_http_status_is_absent_on_timeout_and_ok():
+    pool = _run([_src()], socket.timeout("slow"), RUN1)
+    assert "last_http_status" not in pool["source_health"]["one"]
+    pool = _run([_src()], ONE_ITEM_FEED, RUN1)
+    assert "last_http_status" not in pool["source_health"]["one"]
+
+
+def test_streak_line_appears_at_24_and_not_at_23():
+    prev = {"one": {"state": "http_error", "last_ok_at": None, "last_item_at": None,
+                    "consecutive_empty": 0, "consecutive_error": 22, "items_fetched": 0,
+                    "unhealthy": True, "last_http_status": 404}}
+    pool = _run([_src()], _http_err(404), RUN2, previous_health=prev)
+    assert pool["source_health"]["one"]["consecutive_error"] == 23
+    assert health.streak_log_lines(pool["source_health"]) == []
+    pool = _run([_src()], _http_err(404), RUN3, previous_health=pool["source_health"])
+    assert health.streak_log_lines(pool["source_health"]) == ["source one failing 24 runs: http_error 404"]
+
+
+def test_streak_line_for_empty_and_timeout_without_code():
+    h = {"a": {"state": "empty", "consecutive_empty": 30, "consecutive_error": 0, "last_http_status": 200},
+         "b": {"state": "timeout", "consecutive_empty": 0, "consecutive_error": 25},
+         "c": {"state": "ok", "consecutive_empty": 0, "consecutive_error": 0}}
+    assert health.streak_log_lines(h) == ["source a failing 30 runs: empty 200",
+                                          "source b failing 25 runs: timeout"]

@@ -46,7 +46,7 @@ def _results(feeds):
 # --- sources.json: the roster facts --------------------------------------------------
 
 def test_every_source_has_roster_paywall_country_and_a_lean_with_its_basis():
-    assert len(SOURCES) == 112  # B10 added four industrial biotech and food trade feeds
+    assert len(SOURCES) == 110  # P1-3 dropped kyodo_news and mothership (dead feeds); B10 added four industrial biotech and food trade feeds
     for s in SOURCES:
         assert s["roster"] in ("core", "perspective"), s["id"]
         assert isinstance(s["paywall"], bool), s["id"]
@@ -67,7 +67,7 @@ def test_the_section_3_feeds_are_in_with_their_leans_and_jacobin_is_atom():
 
 def test_full_text_ok_follows_the_feeds_that_carry_full_text():
     for sid in ("fox_latest", "fox_world", "daily_wire", "jacobin", "the_intercept", "common_dreams",
-                "new_republic", "hong_kong_free_press", "propublica", "global_voices", "mothership"):
+                "new_republic", "hong_kong_free_press", "propublica", "global_voices"):
         assert BY_ID[sid]["full_text_ok"] is True, sid
     for sid in ("redstate", "breitbart", "the_federalist", "democracy_now"):
         assert BY_ID[sid]["full_text_ok"] is False, sid
