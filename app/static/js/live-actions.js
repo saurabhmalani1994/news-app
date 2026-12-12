@@ -3,6 +3,7 @@
 // only: ai/gate.js reserves the whole live_overrides path, so this is the one place
 // these fields are ever written, the same as mute and boost (actions/mute-boost.js)
 // go through story-actions.js rather than the AI proposal path.
+import { watchedFetch } from "./access-lapse.js";
 import { openSheet, closeSheet } from "./sheet.js";
 import { showToast } from "./toast.js";
 import { ProfileStore } from "./profile/store.js";
@@ -29,7 +30,7 @@ function getInput() {
 let schemaPromise = null;
 function loadSchema() {
   if (!schemaPromise) {
-    schemaPromise = fetch("profile.schema.json", { credentials: "same-origin" })
+    schemaPromise = watchedFetch("profile.schema.json", { credentials: "same-origin" })
       .then((r) => { if (!r.ok) throw new Error(`schema ${r.status}`); return r.json(); });
   }
   return schemaPromise;

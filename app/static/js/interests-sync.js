@@ -27,7 +27,7 @@ import { buildDefaultProfile } from "./profile/default-profile.js";
 import { STANDING_DEFAULTS } from "./standing.js";
 import { QUERIES_MAX, QUERY_MAX, isPhraseTopic, normalizeQuery, phraseQuery, storyQuery } from "./phrase.js";
 import { rulesFromPayload, workPayloadRules } from "./work-watch.js";
-import { isAccessLapse, reportLapse } from "./access-lapse.js";
+import { checkLapse, reportLapse } from "./access-lapse.js";
 
 export const ENDPOINT = "/api/interests";
 export const SYNC_KEY = "almanac.interests.sync.v1";
@@ -82,7 +82,7 @@ export async function watchPayload(profile, subtle = globalThis.crypto.subtle) {
 export async function serverWorkRules(fetchImpl, onLapse = null) {
   try {
     const response = await fetchImpl(ENDPOINT, { method: "GET", credentials: "same-origin", redirect: "manual", cache: "no-store" });
-    if (isAccessLapse(response, { expectJson: true })) onLapse?.();
+    if (onLapse) await checkLapse(response, { expectJson: true, fetchImpl, report: onLapse });
     if (!response || !response.ok) return null;
     const value = await response.json();
     return value && value.v === 2 && Array.isArray(value.work) && value.work.length ? rulesFromPayload(value.work) : null;
@@ -103,10 +103,10 @@ function storedProfile(storage) {
 /**
  * One sync check, for the stored profile (or the default one, whose two standing
  * stories are on, when nothing is stored yet). Returns "same" (already sent),
- * "offline", "failed" (a network error or a non-2xx answer, kept for a later try),
- * "signed_out" (an Access login redirect, 401 or 403, or login HTML: the banner is
- * shown through onLapse, the edit stays on the phone and nothing is stored as sent) or
- * "sent".
+ * "offline", "failed" (a network error or a non-2xx answer, 5xx included, kept for a
+ * later try), "signed_out" (an Access login redirect, or a 401, 403 or HTML answer that
+ * the access-lapse.js probe confirms: the banner is shown through onLapse, the edit
+ * stays on the phone and nothing is stored as sent) or "sent".
  */
 export async function syncInterests({ storage, fetchImpl, now = Date.now, online = true, subtle = globalThis.crypto.subtle, adopt = null, onLapse = reportLapse }) {
   let lapsed = false;
@@ -132,8 +132,10 @@ export async function syncInterests({ storage, fetchImpl, now = Date.now, online
   } catch {
     return "failed";
   }
-  if (isAccessLapse(response, { expectJson: true })) { onLapse(); return "signed_out"; }
+  if (await checkLapse(response, { expectJson: true, fetchImpl, online, report: onLapse })) return "signed_out";
   if (!response || !response.ok) return "failed";
+  // an HTML 200 the probe did not confirm is still not the function's answer
+  if (/text\/html/i.test(response.headers?.get?.("content-type") || "")) return "failed";
   try { storage.setItem(SYNC_KEY, JSON.stringify({ sum, at: now() })); } catch { /* sent anyway */ }
   return "sent";
 }

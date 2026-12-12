@@ -6,6 +6,7 @@
 // panels the way a mute or boost does; the toast's Undo reverts it. Nothing changes
 // until Apply, and a refused proposal is counted in the S19 rejection ledger.
 
+import { watchedFetch } from "../access-lapse.js";
 import { askJev } from "./client.js";
 import { askQuestions } from "./questions.js";
 import { askState, cleanRequest, proposalFromAsk, confidenceLine, askSuggestions } from "./ask.js";
@@ -28,7 +29,7 @@ const pct = (p) => (typeof p === "number" ? `${Math.round(p * 100)}%` : "");
 
 let schemasPromise = null;
 function loadSchemas() {
-  const get = (name) => fetch(name, { credentials: "same-origin" }).then((r) => {
+  const get = (name) => watchedFetch(name, { credentials: "same-origin" }).then((r) => {
     if (!r.ok) throw new Error(`${name} ${r.status}`);
     return r.json();
   });

@@ -5,6 +5,7 @@
 // cited basis comes from source-catalog.json (U2's catalog, precached by the service
 // worker, app/source_catalog.py lean_basis), fetched on the first open and kept, so the
 // page itself carries no copy of it. Every string is set as text (R26, js/lean.js).
+import { watchedFetch } from "./access-lapse.js";
 import { openSheet } from "./sheet.js";
 import { leanSheetContent, setBasis } from "./lean.js";
 import { pageInput as readPageInput } from "./page-input.js";
@@ -27,7 +28,7 @@ function pageInput() {
  * default); {} when it cannot be read, tried again on the next open. */
 function leanBases() {
   if (!bases) {
-    bases = fetch("source-catalog.json")
+    bases = watchedFetch("source-catalog.json")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => (data && typeof data.lean_basis === "object" && data.lean_basis) || {})
       .catch(() => {

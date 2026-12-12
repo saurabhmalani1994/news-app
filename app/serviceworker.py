@@ -60,7 +60,7 @@ def precache_files(dist: Path):
         if not path.is_file():
             continue
         rel = path.relative_to(dist).as_posix()
-        if rel in ("pool.json", "_headers", "sw.js"):
+        if rel in ("pool.json", "_headers", "sw.js", "404.html"):
             continue
         if path.suffix in SHELL_EXTENSIONS or rel.startswith("icons/") or rel in SHELL_EXTRA_FILES:
             paths.append(rel)

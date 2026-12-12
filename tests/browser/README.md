@@ -276,4 +276,4 @@ real pool (97 sources, 645 articles) and on their fixtures, all green:
 - `v1_check`: the day's news; `fixtures/v1_pool.py` makes the 11-version strip from any
   pool, and v1_check applies it itself.
 
-P1-1: `p1_signed_out_check.mjs [<shots dir>]` serves a built golden pool behind a lapse gate (401 on /api/*, 302 to another origin once the flag is set) and checks the sign-in banner for an interests sync and a service-worker pool refresh, and that a reload lands on the login page.
+P1-1: `p1_signed_out_check.mjs [<shots dir>]` serves a built golden pool behind a lapse gate (401 on /api/*, 302 to another origin; or HTML 500s; or 403s) and checks the sign-in banner for an interests sync and a service-worker pool refresh, no banner for HTML 500s, a real click on "Sign in again" on /#home landing on the login page, and a 403 navigation showing the cached page with the banner.
