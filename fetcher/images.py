@@ -50,7 +50,18 @@ def _unescape_amp(url):
     thumbnail instead of the full-size original. Unescaping once more here recovers
     the real separator. A url that was escaped correctly the first time never has a
     literal "&amp;" left in it, so this is safe to apply to every url unconditionally."""
-    return url.replace("&amp;", "&") if url else url
+    return _encode_spaces(url.replace("&amp;", "&")) if url else url
+
+
+_SPACE_RE = re.compile(r"\s")
+
+
+def _encode_spaces(url):
+    """A feed url with a literal space inside (seen in image paths) passes a plain
+    startswith check but fails the pool schema's https pattern, which forbids any
+    whitespace, and that sank a whole publish. Percent-encode it, which is what a
+    browser does anyway; the caller has already stripped the ends."""
+    return _SPACE_RE.sub(lambda m: "".join(f"%{b:02X}" for b in m.group(0).encode()), url)
 
 
 def _int_or_none(raw):
@@ -76,7 +87,7 @@ def _validate(url, width, height, rejected):
     if url and url.startswith("data:"):
         rejected["data_uri"] += 1
         return False
-    if not url or not url.startswith("https://"):
+    if not url or not url.startswith("https://") or len(url) == 8 or _SPACE_RE.search(url):
         rejected["not_https"] += 1
         return False
     if width and height and width <= TINY_DIMENSION and height <= TINY_DIMENSION:
