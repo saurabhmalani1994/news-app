@@ -58,7 +58,7 @@ import { buildDefaultProfile } from "./profile/default-profile.js";
 import { migrateProfile } from "./profile/migrate.js";
 import { formatDiff } from "./profile/diff.js";
 import { showToast, hideToast } from "./toast.js";
-import { isAccessLapse, isLapseFetchError, reportLapse } from "./access-lapse.js";
+import { confirmLapse, isAccessLapse, isLapseFetchError, reportLapse } from "./access-lapse.js";
 import {
   LEVELS, levelOf, levelWord, withTopicLevel, withTopicField, withTopicMuted, boostsForTopic,
   withBoostAmount, withBoostRemoved, withStandingField, summariesMode, withSummaries, jevOtherSideOn, withJevOtherSide,
@@ -141,7 +141,7 @@ const frontReady = fetch("/")
     front = { input, rows };
   })
   .catch((err) => {
-    if (isLapseFetchError(err)) reportLapse();
+    if (isLapseFetchError(err)) confirmLapse();
     console.warn("You page: the front page's stories could not be read", err);
     front = null;
   });

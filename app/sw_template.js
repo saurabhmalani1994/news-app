@@ -209,7 +209,9 @@ async function poolNetworkFirst(request) {
   const cache = await caches.open(POOL_CACHE);
   let response;
   try {
-    response = await fetch(request);
+    // P1-1: redirects are not followed, so Access's login hop shows as an opaqueredirect
+    // (a followed cross-origin hop would only fail as an opaque network error).
+    response = await fetch(request, { redirect: "manual" });
   } catch {
     response = undefined;
   }

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
-import { isAccessLapse, isLapseFetchError, reportLapse, resetLapse } from "../../app/static/js/access-lapse.js";
+import { confirmLapse, isAccessLapse, isLapseFetchError, reportLapse, resetLapse } from "../../app/static/js/access-lapse.js";
 import { syncInterests, SYNC_KEY } from "../../app/static/js/interests-sync.js";
 import { askJev } from "../../app/static/js/jev/client.js";
 import { MemoryStorage } from "../../app/static/js/profile/store.js";
@@ -108,10 +108,51 @@ for (const [name, shape] of Object.entries(SHAPES)) {
   });
 }
 
-test("jev client: a TypeError while online is no_answer but raises the banner; offline does not", async () => {
+const typeError = async () => { throw new TypeError("Failed to fetch"); };
+const probes = {
+  lapse: async () => SHAPES.opaqueredirect,
+  throws: async () => { throw new TypeError("offline"); },
+  fine: async () => ({ type: "basic", ok: true, status: 200, redirected: false, url: `${ORIGIN}/manifest.webmanifest` }),
+};
+
+test("jev client: TypeError plus a lapse probe is no_answer with the banner", async () => {
   const { banner } = fakePage();
-  await assert.rejects(askJev({}, [], { fetchImpl: async () => { throw new TypeError("x"); }, online: true }), (e) => e.kind === "no_answer");
+  await assert.rejects(askJev({}, [], { fetchImpl: typeError, online: true, probeImpl: probes.lapse }), (e) => e.kind === "no_answer");
   assert.equal(banner.hidden, false);
+});
+
+test("jev client: TypeError plus a throwing probe, or a 200 probe, shows nothing; offline never probes", async () => {
+  for (const name of ["throws", "fine"]) {
+    resetLapse();
+    const { banner } = fakePage();
+    await assert.rejects(askJev({}, [], { fetchImpl: typeError, online: true, probeImpl: probes[name] }), (e) => e.kind === "no_answer");
+    assert.equal(banner.hidden, true, name);
+  }
+  resetLapse();
+  const { banner } = fakePage();
+  let probed = 0;
+  await assert.rejects(askJev({}, [], { fetchImpl: typeError, online: false, probeImpl: async () => { probed++; return SHAPES.s401; } }), (e) => e.kind === "offline");
+  assert.equal(probed, 0);
+  assert.equal(banner.hidden, true);
+});
+
+test("confirmLapse: probes a cache-busted manifest URL with redirects not followed", async () => {
+  const { banner } = fakePage();
+  const seen = [];
+  assert.equal(await confirmLapse({ fetchImpl: async (u, o) => { seen.push([u, o]); return SHAPES.s403; }, online: true, now: () => 7 }), true);
+  assert.equal(seen[0][0], "/manifest.webmanifest?probe=7");
+  assert.equal(seen[0][1].redirect, "manual");
+  assert.equal(seen[0][1].cache, "no-store");
+  assert.equal(banner.hidden, false);
+});
+
+test("confirmLapse: a throwing probe, a 200 probe or offline show nothing", async () => {
+  for (const [name, fetchImpl, online] of [["throws", probes.throws, true], ["fine", probes.fine, true], ["offline", probes.lapse, false]]) {
+    resetLapse();
+    const { banner } = fakePage();
+    assert.equal(await confirmLapse({ fetchImpl, online }), false, name);
+    assert.equal(banner.hidden, true, name);
+  }
 });
 
 // --- The service worker, run from the real template with the routes inlined. ---

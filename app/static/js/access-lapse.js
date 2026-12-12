@@ -38,6 +38,28 @@ export function isLapseFetchError(error, online = globalThis.navigator?.onLine) 
   return error instanceof TypeError && online !== false;
 }
 
+const PROBE_PATH = "/manifest.webmanifest";
+const PROBE_TIMEOUT_MS = 5000;
+
+/** A bare TypeError proves nothing (it is also what a dead network looks like), so ask
+ * once more: a small same-origin file Access gates, never held by the worker's cache
+ * (a throwaway query), with redirects not followed. Only when that probe is itself a
+ * lapse is the banner shown; a probe that throws (offline) or answers normally shows
+ * nothing. Returns true when it showed (or had already shown) the banner. */
+export async function confirmLapse({ fetchImpl = globalThis.fetch, online = globalThis.navigator?.onLine, now = Date.now } = {}) {
+  if (online === false || typeof fetchImpl !== "function") return false;
+  try {
+    const init = { credentials: "same-origin", redirect: "manual", cache: "no-store" };
+    if (typeof AbortSignal !== "undefined" && AbortSignal.timeout) init.signal = AbortSignal.timeout(PROBE_TIMEOUT_MS);
+    const probe = await fetchImpl(`${PROBE_PATH}?probe=${now()}`, init);
+    if (!isAccessLapse(probe)) return false;
+  } catch {
+    return false;
+  }
+  reportLapse();
+  return true;
+}
+
 /** Shows the sign-in banner, once per page. Safe where there is no page (tests). */
 export function reportLapse() {
   if (reported) return false;

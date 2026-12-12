@@ -4,7 +4,7 @@
 // page never trusts the network more than the function does.
 
 import { normalizeAnswers } from "./contract.js";
-import { isAccessLapse, isLapseFetchError, reportLapse } from "../access-lapse.js";
+import { confirmLapse, isAccessLapse, isLapseFetchError, reportLapse } from "../access-lapse.js";
 
 export const TIMEOUT_MS = 12_000;
 
@@ -27,7 +27,7 @@ export class JevError extends Error {
 }
 
 /** {answers, missing, model} for `questions` about `state`, or throws a JevError. */
-export async function askJev(state, questions, { fetchImpl = globalThis.fetch, timeoutMs = TIMEOUT_MS, online = globalThis.navigator?.onLine } = {}) {
+export async function askJev(state, questions, { fetchImpl = globalThis.fetch, timeoutMs = TIMEOUT_MS, online = globalThis.navigator?.onLine, probeImpl = globalThis.fetch } = {}) {
   if (online === false) throw new JevError("offline");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -41,7 +41,8 @@ export async function askJev(state, questions, { fetchImpl = globalThis.fetch, t
       signal: controller.signal,
     });
   } catch (error) {
-    if (isLapseFetchError(error, online)) reportLapse(); // a cross-origin login hop fails as a TypeError
+    // a cross-origin login hop fails as a TypeError, so is a dead network: probe to tell
+    if (isLapseFetchError(error, online)) await confirmLapse({ fetchImpl: probeImpl, online });
     throw new JevError("no_answer");
   } finally {
     clearTimeout(timer);
