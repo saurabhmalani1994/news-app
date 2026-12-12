@@ -34,6 +34,9 @@ FETCH_TIMEOUT = 10
 ERROR_STATES = frozenset({"http_error", "timeout", "parse_error"})
 UNHEALTHY_CONSECUTIVE_ERROR = 3
 UNHEALTHY_CONSECUTIVE_EMPTY = 5
+# P1-3: a source failing this many runs in a row (about 12 to 24 hours) is written to
+# the publish log by id, so a dead feed cannot sit unnoticed for weeks.
+STREAK_LOG_RUNS = 24
 
 HEALTH_ENTRY_FIELDS = (
     "state", "last_ok_at", "last_item_at", "consecutive_empty",
@@ -88,7 +91,7 @@ def parse_previous_health(data):
     return entries, "ok"
 
 
-def _next_entry(prev, state, items_fetched, item_time, generated_at):
+def _next_entry(prev, state, items_fetched, item_time, generated_at, http_status=None):
     """One source's next health entry. prev is its previous entry, or None the
     first time a source is ever seen (or when the previous pool was unusable)."""
     prev = prev or {}
@@ -100,7 +103,7 @@ def _next_entry(prev, state, items_fetched, item_time, generated_at):
         consecutive_error >= UNHEALTHY_CONSECUTIVE_ERROR
         or consecutive_empty >= UNHEALTHY_CONSECUTIVE_EMPTY
     )
-    return {
+    entry = {
         "state": state,
         "last_ok_at": last_ok_at,
         "last_item_at": last_item_at,
@@ -109,6 +112,9 @@ def _next_entry(prev, state, items_fetched, item_time, generated_at):
         "items_fetched": items_fetched,
         "unhealthy": unhealthy,
     }
+    if http_status is not None:
+        entry["last_http_status"] = http_status
+    return entry
 
 
 def compute_source_health(sources, run_states, previous_entries, generated_at):
@@ -124,8 +130,27 @@ def compute_source_health(sources, run_states, previous_entries, generated_at):
     health = {}
     for source in sources:
         sid = source["id"]
-        state, items_fetched, item_time = run_states[sid]
+        state, items_fetched, item_time, *rest = run_states[sid]
         health[sid] = _next_entry(
             previous_entries.get(sid), state, items_fetched, item_time, generated_at,
+            http_status=rest[0] if rest else None,
         )
     return health
+
+
+def streak_log_lines(source_health, threshold=STREAK_LOG_RUNS):
+    """One publish-log line per source whose error or empty streak has reached
+    threshold runs: "source <id> failing <n> runs: <kind> <http code if known>".
+    Ids, counts and states only. Pure."""
+    lines = []
+    for sid, h in sorted(source_health.items()):
+        errors, empties = h.get("consecutive_error", 0), h.get("consecutive_empty", 0)
+        if max(errors, empties) < threshold:
+            continue
+        if errors >= empties:
+            kind, n = h.get("state") if h.get("state") in ERROR_STATES else "error", errors
+        else:
+            kind, n = "empty", empties
+        code = h.get("last_http_status")
+        lines.append(f"source {sid} failing {n} runs: {kind}" + (f" {code}" if code is not None else ""))
+    return lines

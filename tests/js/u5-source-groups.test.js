@@ -38,8 +38,8 @@ test("the real catalog's groups are the brief's own eight, with the right counts
   assert.deepEqual(byId, {
     us_politics: 19, // B4: nine section 3 feeds
     world: 37, // B4: Fox News latest and world (bucket general)
-    asia: 20,
-    singapore: 5,
+    asia: 19, // P1-3: kyodo_news dropped (dead feed)
+    singapore: 4, // P1-3: mothership dropped (feed now a sitemap)
     business: 5,
     tech_ai: 5,
     science_biotech: 8, // B10: AgFunderNews Biomanufacturing

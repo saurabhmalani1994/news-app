@@ -290,20 +290,6 @@
       "paywall": true
     },
     {
-      "id": "mothership",
-      "name": "Mothership",
-      "feed_url": "https://mothership.sg/feed/",
-      "bucket": "singapore",
-      "country": "SG",
-      "lean": "non-us",
-      "lean_basis": "research/feeds-interests.md: Independent, youth-oriented; no US-style partisan lean documented.",
-      "syndication_group": "mothership",
-      "full_text_ok": true,
-      "roster": "core",
-      "paywall": false,
-      "full_text_basis": "B4 2026-09-25, R40 answer 9: measured live, 8 of 10 items carry full text over the 2,000-char cutoff, so full_text_ok is true like every full-text feed; the cutoff still decides per item."
-    },
-    {
       "id": "independent_sg",
       "name": "The Independent Singapore",
       "feed_url": "https://theindependent.sg/feed/",
@@ -643,20 +629,6 @@
       "full_text_ok": false,
       "roster": "core",
       "paywall": true
-    },
-    {
-      "id": "kyodo_news",
-      "name": "Kyodo News",
-      "feed_url": "https://english.kyodonews.net/list/feed/rss4kyodonews-fzone",
-      "bucket": "asia",
-      "country": "JP",
-      "lean": "non-us",
-      "lean_basis": "research/feeds-asia.md: Nonprofit cooperative owned by member papers/broadcasters; Japan's quasi-official wire, editorially independent in a free-press environment.",
-      "ownership": "member-owned",
-      "syndication_group": "kyodo_news",
-      "full_text_ok": false,
-      "roster": "core",
-      "paywall": false
     },
     {
       "id": "yonhap",
