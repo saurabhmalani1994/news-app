@@ -50,3 +50,16 @@ def test_publish_job_still_runs_when_the_test_job_is_skipped():
         "if: ${{ !cancelled() && (needs.test.result == 'success' "
         "|| needs.test.result == 'skipped') }}" in publish_job
     )
+
+
+def test_ns4_access_guard_step_follows_deploy_and_only_warns():
+    wf = _workflow()
+    deploy = wf.index("- name: Deploy to Cloudflare Pages")
+    guard = wf.index("- name: Check the site is still behind Access (NS4)")
+    assert guard > deploy
+    step = wf[guard:].split("\n      - name:", 1)[0].split("\n      # ", 1)[0]
+    assert "continue-on-error: true" in step
+    assert "https://almanac-dt5.pages.dev/manifest.webmanifest" in step
+    assert "::warning::" in step and "cloudflareaccess" in step
+    assert "-L" not in step and "--location" not in step, "redirects must not be followed"
+    assert "secrets." not in step and "Authorization" not in step

@@ -92,6 +92,7 @@ test("isLapseFetchError: a TypeError while online only", () => {
   assert.equal(isLapseFetchError(new TypeError("Failed to fetch"), true), true);
   assert.equal(isLapseFetchError(new TypeError("Failed to fetch"), false), false);
   assert.equal(isLapseFetchError(new Error("x"), true), false);
+  assert.equal(isLapseFetchError(new DOMException("timed out", "AbortError"), true), false, "a timeout is not a lapse");
 });
 
 test("B1: the button reloads, also on a hash URL (no fragment-only assign); shown once; no page, no throw", () => {
@@ -118,6 +119,11 @@ test("S4: https and loopback keep the Access wording; a plain http page (a porta
   reportLapse();
   assert.equal(page.text.nodeValue, UNSURE_TEXT);
   assert.equal(UNSURE_TEXT, "Can't reach Almanac. ");
+  assert.equal(page.link.textContent, "Try again", "the button reads right after the neutral wording");
+  resetLapse();
+  page = fakePage(`${ORIGIN}/`);
+  reportLapse();
+  assert.equal(page.link.textContent, undefined, "the Access wording keeps the markup's button text");
 });
 
 test("S4: on https a captive portal makes the fetch and the probe throw (TLS), so no banner", async () => {
@@ -173,9 +179,16 @@ for (const [name, shape] of Object.entries(NEVER)) {
 test("interests sync: a sure lapse on the work-rules GET reports signed_out; a 500 there does not", async () => {
   const { banner } = fakePage();
   const adopt = async () => null;
-  let r = await syncInterests({ storage: new MemoryStorage(), fetchImpl: siteFetch(SURE.opaqueredirect).fetchImpl, adopt });
+  const sure = siteFetch(SURE.opaqueredirect, PROBE.fine);
+  let r = await syncInterests({ storage: new MemoryStorage(), fetchImpl: sure.fetchImpl, adopt });
   assert.equal(r, "signed_out");
   assert.equal(banner.hidden, false);
+  assert.deepEqual(sure.calls, ["GET"], "sure: no probe");
+  resetLapse();
+  const offline = fakePage();
+  r = await syncInterests({ storage: new MemoryStorage(), fetchImpl: siteFetch(new TypeError("Failed to fetch"), PROBE.fine).fetchImpl, adopt });
+  assert.equal(r, "failed");
+  assert.equal(offline.banner.hidden, true);
   resetLapse();
   const page = fakePage();
   r = await syncInterests({ storage: new MemoryStorage(), fetchImpl: siteFetch(NEVER.s500html, PROBE.lapse).fetchImpl, adopt });
@@ -194,8 +207,10 @@ test("interests sync: onLapse is injectable and called once", async () => {
 for (const [name, shape] of Object.entries(SURE)) {
   test(`jev client, ${name}: signed_out and the banner`, async () => {
     const { banner } = fakePage();
-    await assert.rejects(askJev({}, [], { fetchImpl: async () => shape, online: true, probeImpl: PROBE.fine }), (e) => e.kind === "signed_out");
+    let probed = 0;
+    await assert.rejects(askJev({}, [], { fetchImpl: async () => shape, online: true, probeImpl: async () => { probed++; return PROBE.fine(); } }), (e) => e.kind === "signed_out");
     assert.equal(banner.hidden, false);
+    assert.equal(probed, 0, "a sure lapse sends no probe");
   });
 }
 
@@ -245,6 +260,7 @@ test("jev client: TypeError plus a lapse probe is no_answer with the banner; a t
   let probed = 0;
   await assert.rejects(askJev({}, [], { fetchImpl: typeError, online: false, probeImpl: async () => { probed++; return SURE.opaqueredirect; } }), (e) => e.kind === "offline");
   assert.equal(probed, 0);
+  assert.equal(page.banner.hidden, true);
 });
 
 // --- confirmLapse, checkLapse, watchedFetch ---
@@ -288,6 +304,50 @@ test("N9 watchedFetch: hands back the response unchanged and raises the banner f
   assert.equal(response, SURE.opaqueredirect);
   await new Promise((r) => setImmediate(r));
   assert.equal(banner.hidden, false);
+});
+
+test("NS3 watchedFetch: a maybe answer is probed through the injected fetch, and only a lapse probe shows the banner", async () => {
+  for (const [probe, shown] of [[PROBE.lapse, false], [PROBE.fine, true]]) {
+    resetLapse();
+    const { banner } = fakePage();
+    const site = siteFetch(MAYBE.s403, probe);
+    const response = await watchedFetch("source-catalog.json", {}, { fetchImpl: site.fetchImpl });
+    assert.equal(response, MAYBE.s403);
+    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(site.calls, ["GET", "probe"]);
+    assert.equal(banner.hidden, shown);
+  }
+});
+
+test("NS3 watchedFetch: a TypeError while online is probed through the injected fetch, and rethrown", async () => {
+  for (const [probe, shown] of [[PROBE.lapse, false], [PROBE.throws, true]]) {
+    resetLapse();
+    const { banner } = fakePage();
+    const site = siteFetch(new TypeError("Failed to fetch"), probe);
+    await assert.rejects(watchedFetch("source-catalog.json", {}, { fetchImpl: site.fetchImpl }), TypeError);
+    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(site.calls, ["GET", "probe"]);
+    assert.equal(banner.hidden, shown);
+  }
+});
+
+test("N4: concurrent maybes share one probe; each caller's own report runs once", async () => {
+  fakePage();
+  let probes = 0;
+  const fetchImpl = async () => { probes++; await new Promise((r) => setImmediate(r)); return SURE.opaqueredirect; };
+  const reports = [];
+  const results = await Promise.all([
+    checkLapse(MAYBE.s401, { fetchImpl, online: true, report: () => reports.push("a") }),
+    checkLapse(MAYBE.s403, { fetchImpl, online: true, report: () => reports.push("b") }),
+    confirmLapse({ fetchImpl, online: true }),
+  ]);
+  assert.deepEqual(results, [true, true, true]);
+  assert.equal(probes, 1);
+  assert.deepEqual(reports, ["a", "b"]);
+  assert.equal(await confirmLapse({ fetchImpl, online: true, report: () => reports.push("c") }), true, "already shown: true whatever report was passed");
+  assert.equal(probes, 1);
 });
 
 // --- S1: the functions answer 503, not 403, when the Access certs cannot be read ---

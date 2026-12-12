@@ -7,7 +7,9 @@ import assert from "node:assert/strict";
 
 import { MemoryStorage } from "../../app/static/js/profile/store.js";
 
-const flush = async () => { for (let i = 0; i < 2000; i++) await new Promise((resolve) => setImmediate(resolve)); };
+const flush = async (done = () => false) => {
+  for (let i = 0; i < 2000 && !done(); i++) await new Promise((resolve) => setImmediate(resolve));
+};
 
 test("an HTML 500 keeps the retry backoff going and never shows the banner", async () => {
   const storage = new MemoryStorage();
@@ -26,13 +28,13 @@ test("an HTML 500 keeps the retry backoff going and never shows the banner", asy
 
   startSync(0);
   mock.timers.tick(0);
-  await flush();
+  await flush(() => calls.length >= 1);
   assert.deepEqual(calls, ["PUT"]);
   mock.timers.tick(60_000); // the first backoff step
-  await flush();
+  await flush(() => calls.length >= 2);
   assert.deepEqual(calls, ["PUT", "PUT"], "retried after a minute");
   mock.timers.tick(5 * 60_000);
-  await flush();
+  await flush(() => calls.length >= 3);
   assert.deepEqual(calls, ["PUT", "PUT", "PUT"], "and again after five");
   assert.equal(banner.hidden, true);
   mock.timers.reset();

@@ -50,9 +50,10 @@ def test_a_404_page_ships_so_a_missing_json_file_is_not_the_index_page(dist):
 
 
 def test_banner_css_sits_above_the_bottom_nav_in_tokens():
-    """P1 review N5: not over the masthead or the reader and sheet controls."""
+    """P1 review N5: not over the masthead. NS2: z-index 2 and after the reader in the page, so
+    it shows over the reader and versions view; the sheet (3) and toast (4) stay above."""
     css = (ROOT / "app" / "static" / "style.css").read_text(encoding="utf-8")
     block = re.search(r"\.signin-banner \{(.*?)\}", css, re.S).group(1)
     assert "bottom: calc(var(--chrome-bottom-nav)" in block
-    assert "z-index: 1;" in block
+    assert "z-index: 2;" in block
     assert "var(--color-nav-surface)" in block and "#" not in block

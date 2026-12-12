@@ -4,7 +4,7 @@
 // page never trusts the network more than the function does.
 
 import { normalizeAnswers } from "./contract.js";
-import { checkLapse, confirmLapse, isLapseFetchError } from "../access-lapse.js";
+import { checkLapse, confirmLapse, isLapseFetchError, trustedTransport, UNSURE_TEXT } from "../access-lapse.js";
 
 export const TIMEOUT_MS = 12_000;
 
@@ -12,7 +12,10 @@ export const TIMEOUT_MS = 12_000;
 export const FAILURES = Object.freeze({
   offline: "You're offline. Jev needs a connection.",
   not_set_up: "Jev isn't set up on this site yet.",
-  signed_out: "Your sign-in has expired. Reload the page to sign in again.",
+  // same wording rule as the banner (S4): off https a portal could forge the answer
+  get signed_out() {
+    return trustedTransport() ? "Your sign-in has expired. Reload the page to sign in again." : `${UNSURE_TEXT}Reload the page to try again.`;
+  },
   no_answer: "Jev didn't answer. Try again in a moment.",
   budget: "Jev's budget for today is used up. It resets at midnight UTC.",
   paused: "Jev is paused for now.",

@@ -29,7 +29,9 @@ const BANNER_ID = "signin-banner";
 const LINK_ID = "signin-banner-link";
 export const ACCESS_TEXT = "Your sign-in has expired. ";
 export const UNSURE_TEXT = "Can't reach Almanac. ";
+export const RETRY_LABEL = "Try again";
 let reported = false;
+let inflight = null; // N4: concurrent "maybe" answers share one probe
 
 function sameOrigin(url) {
   try {
@@ -74,16 +76,23 @@ const PROBE_TIMEOUT_MS = 5000;
  * throws (offline, a portal on https) or answers normally shows nothing. Returns true
  * when the banner is (or already was) up. */
 export async function confirmLapse({ fetchImpl = globalThis.fetch, online = globalThis.navigator?.onLine, now = Date.now, report = reportLapse } = {}) {
-  if (reported && report === reportLapse) return true; // N4: one probe is enough
+  if (reported) return true; // N4: one probe is enough, whichever report function was given
   if (online === false || typeof fetchImpl !== "function") return false;
-  try {
-    const init = { credentials: "same-origin", redirect: "manual", cache: "no-store" };
-    if (typeof AbortSignal !== "undefined" && AbortSignal.timeout) init.signal = AbortSignal.timeout(PROBE_TIMEOUT_MS);
-    const probe = await fetchImpl(`${PROBE_PATH}?probe=${now()}`, init);
-    if (!lapseSign(probe)) return false;
-  } catch {
-    return false;
+  if (!inflight) {
+    inflight = (async () => {
+      try {
+        const init = { credentials: "same-origin", redirect: "manual", cache: "no-store" };
+        if (typeof AbortSignal !== "undefined" && AbortSignal.timeout) init.signal = AbortSignal.timeout(PROBE_TIMEOUT_MS);
+        const probe = await fetchImpl(`${PROBE_PATH}?probe=${now()}`, init);
+        return Boolean(lapseSign(probe));
+      } catch {
+        return false;
+      } finally {
+        inflight = null;
+      }
+    })();
   }
+  if (!(await inflight)) return false;
   report();
   return true;
 }
@@ -105,10 +114,10 @@ export async function watchedFetch(url, init, { expectJson = true, fetchImpl = g
   try {
     response = await fetchImpl(url, init);
   } catch (error) {
-    if (isLapseFetchError(error)) confirmLapse().catch(() => {});
+    if (isLapseFetchError(error)) confirmLapse({ fetchImpl }).catch(() => {});
     throw error;
   }
-  checkLapse(response, { expectJson }).catch(() => {});
+  checkLapse(response, { expectJson, fetchImpl }).catch(() => {});
   return response;
 }
 
@@ -126,10 +135,13 @@ export function reportLapse() {
   if (!banner) return false;
   reported = true;
   // S4: only where a portal could have forged the answer does the wording change
-  if (!trustedTransport() && banner.firstChild?.nodeType === 3) banner.firstChild.nodeValue = UNSURE_TEXT;
+  const link = doc.getElementById(LINK_ID);
+  if (!trustedTransport()) {
+    if (banner.firstChild?.nodeType === 3) banner.firstChild.nodeValue = UNSURE_TEXT;
+    if (link) link.textContent = RETRY_LABEL; // the button must read right after "Can't reach Almanac."
+  }
   banner.hidden = false;
   globalThis.console?.info?.("Almanac: sign-in banner shown (Cloudflare Access answered for the app)");
-  const link = doc.getElementById(LINK_ID);
   // B1: reload(), not assign(href): on a hash URL (/#home) assigning the same URL is a
   // fragment move with no request, so Access never sees one.
   if (link) link.addEventListener("click", () => globalThis.location.reload());
@@ -139,4 +151,5 @@ export function reportLapse() {
 /** For tests: forget that the banner was shown. */
 export function resetLapse() {
   reported = false;
+  inflight = null;
 }

@@ -3094,17 +3094,16 @@ body {
   }
 }
 
-/* P1-1: the sign-in banner, persistent (no timer), pinned to the top below the status
-   bar, the toast's surface and type. The button is the 48px tap target. */
-/* P1-1: the sign-in banner sits just above the bottom nav (N5: no longer over the
-   masthead), in the nav's own surface and divider. z-index 1, like the nav: the reader
-   (2), sheet (3) and toast (4) all open above it, so none of their controls is covered. */
+/* P1-1: the sign-in banner, persistent (no timer), sits just above the bottom nav (N5:
+   not over the masthead), in the nav's own surface and divider. The button is the 48px
+   tap target. z-index 2, after the reader and versions view in the page, so it stays
+   visible over them (NS2); the sheet (3) and toast (4) open above it. */
 .signin-banner {
   position: fixed;
   bottom: calc(var(--chrome-bottom-nav) + env(safe-area-inset-bottom));
   left: 0;
   right: 0;
-  z-index: 1;
+  z-index: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -3127,6 +3126,19 @@ body:has(.signin-banner:not([hidden])) .toast {
 
 .signin-banner[hidden] {
   display: none;
+}
+
+/* NS1, NS2: while the banner shows, every scroller ends clear of it too. */
+body:has(.signin-banner:not([hidden])) {
+  --scroll-end: calc(var(--chrome-bottom-nav) + env(safe-area-inset-bottom) + 24px + 56px);
+}
+
+body:has(.signin-banner:not([hidden])) .reader-scroll {
+  padding-bottom: 56px;
+}
+
+body:has(.signin-banner:not([hidden])) .bv-slide {
+  padding-bottom: var(--scroll-end);
 }
 
 .signin-banner-link {

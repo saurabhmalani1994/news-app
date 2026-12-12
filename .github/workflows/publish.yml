@@ -328,6 +328,32 @@ jobs:
             deploy
           fi
 
+      # NS4: the site must stay behind Cloudflare Access. An anonymous request for a gated
+      # file has to be turned away: a 302 to cloudflareaccess.com, or a 401 or 403. Anything
+      # else (a 200, a redirect elsewhere) means the Access application is gone or no
+      # longer covers the site, and the warning says so. No secrets, no cookies, redirects
+      # not followed. Allowed to fail: it only warns.
+      - name: Check the site is still behind Access (NS4)
+        if: steps.cf.outputs.ok == 'true'
+        continue-on-error: true
+        run: |
+          out=$(curl -sS -o /dev/null --max-time 30 -w '%{http_code} %header{location}' https://almanac-dt5.pages.dev/manifest.webmanifest) || {
+            echo "::warning::Access check: the request failed, so the gate could not be checked"
+            exit 0
+          }
+          code="${out%% *}"
+          loc="${out#* }"
+          case "$code" in
+            401|403) echo "Access check: $code, gated" ;;
+            302)
+              if printf '%s' "$loc" | grep -Eq '^https://[^/]*cloudflareaccess\.com(/|$)'; then
+                echo "Access check: 302 to cloudflareaccess.com, gated"
+              else
+                echo "::warning::Access check: 302 to $loc, which is not cloudflareaccess.com. The site may no longer be behind Access."
+              fi ;;
+            *) echo "::warning::Access check: an anonymous request for the manifest got $code, not 302, 401 or 403. The site may no longer be behind Access." ;;
+          esac
+
       # B1: last, and allowed to fail, so a refused upload (the account's artifact storage
       # quota, measured full on 2026-09-24) can never stop the site from publishing. Runs
       # even when a step above failed, so the dump is not lost with the deploy.

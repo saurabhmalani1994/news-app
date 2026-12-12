@@ -122,6 +122,18 @@ try {
   mkdirSync(SHOTS, { recursive: true });
   writeFileSync(join(SHOTS, "p1-signed-out.png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
 
+  // 3b. NS2: with the reader open (z-index 2) the banner is still the top element at its button
+  const tap = await evaluate(`(() => { const a = document.querySelector("#section-today a.story-link"); if (!a) return false; a.dataset.body = a.dataset.body || "p1-reader-probe"; a.click(); return true; })()`);
+  check("reader: a story link was there to open", tap === true);
+  check("reader: it opens", await until(`document.getElementById("reader")?.classList.contains("is-open")`, 8000));
+  await sleep(400); // past the 180ms open transition
+  const top = await evaluate(`(() => { const r = document.getElementById("signin-banner-link").getBoundingClientRect(); const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return t && t.id; })()`);
+  check("reader open: the banner button is the top element, not covered", top === "signin-banner-link", String(top));
+  check("reader open: banner text unchanged", (await evaluate(bannerState)) === TEXT);
+  writeFileSync(join(SHOTS, "p1-signed-out-reader.png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
+  await evaluate(`document.querySelector(".reader-back").click()`);
+  check("reader: it closes", await until(`!document.getElementById("reader").classList.contains("is-open")`, 8000));
+
   // 4. B1: a real click on the button, on a hash URL
   check("the page is on a hash URL", (await evaluate(`location.hash`)) === "#home");
   const box = await evaluate(`(() => { const r = document.getElementById("signin-banner-link").getBoundingClientRect(); return JSON.stringify([r.x + r.width / 2, r.y + r.height / 2]); })()`);
