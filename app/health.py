@@ -311,6 +311,7 @@ PAGE = """<!doctype html>
 </section>
 </main>
 <footer class="colophon"><p class="colophon-text">Read from the pool generated <time datetime="{generated_at}">{generated_label}</time>.</p></footer>
+<p class="signin-banner" id="signin-banner" role="alert" hidden>Your sign-in has expired. <button class="signin-banner-link" id="signin-banner-link" type="button">Sign in again</button></p>
 <script src="js/health-age.js"></script>
 <nav class="bottom-nav bottom-nav--fixed" aria-label="Primary">
 <a class="nav-item" href="/#home" data-screen="home"><svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3.2 2.6 11.3h2.8v9.5h5.1v-6h3v6h5.1v-9.5h2.8z"></path></svg><span class="nav-label">Home</span></a>

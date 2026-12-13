@@ -196,7 +196,7 @@ export async function handle(request, env = {}, deps = {}) {
   if (request.method === "GET") return status(request, env, deps);
   if (request.method !== "POST") return reply(405, { error: "GET or POST only" }, { allow: "GET, POST" });
   const who = await accessIdentity(request, env, deps);
-  if (!who.ok) return reply(who.status, { error: who.error });
+  if (!who.ok) return reply(who.status, { error: who.error, ...(who.reason ? { reason: who.reason } : {}) });
   // J40: paused, so nothing reaches the model and nothing is spent.
   if (jevPaused(env)) return reply(503, { error: "Jev is paused", reason: "paused" });
   if (!route(env, deps)) return reply(503, { error: "Jev is not set up on this site yet" });
@@ -256,7 +256,7 @@ export async function handle(request, env = {}, deps = {}) {
  * whether pasting left spaces, line breaks or quotes around it (trimmed before use). */
 async function status(request, env, deps) {
   const who = await accessIdentity(request, env, deps);
-  if (!who.ok) return reply(who.status, { error: who.error });
+  if (!who.ok) return reply(who.status, { error: who.error, ...(who.reason ? { reason: who.reason } : {}) });
   const raw = String(env.OPENROUTER_API_KEY || "");
   const which = route(env, deps);
   return reply(200, {

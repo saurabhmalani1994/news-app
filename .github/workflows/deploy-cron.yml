@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Check Cloudflare secrets are present
         id: cf
@@ -42,7 +42,7 @@ jobs:
             echo "::error::Cloudflare secrets not set"
           fi
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.cf.outputs.ok == 'true'
         with:
           node-version: '22'
@@ -54,7 +54,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNTID }}
           WRANGLER_SEND_METRICS: 'false'
-        run: npx --yes wrangler@4.137.0 deploy
+        run: npx --yes wrangler@4.173.1 deploy
 
       - name: Set the Worker's GH_DISPATCH_TOKEN secret from the repo secret
         if: steps.cf.outputs.ok == 'true'
@@ -66,7 +66,7 @@ jobs:
           DISPATCH_TOKEN: ${{ secrets.DISPATCH_TOKEN }}
         run: |
           if [ -n "$DISPATCH_TOKEN" ]; then
-            printf '%s' "$DISPATCH_TOKEN" | npx --yes wrangler@4.137.0 secret put GH_DISPATCH_TOKEN
+            printf '%s' "$DISPATCH_TOKEN" | npx --yes wrangler@4.173.1 secret put GH_DISPATCH_TOKEN
             echo "GH_DISPATCH_TOKEN set on the Worker"
           else
             echo "::notice::DISPATCH_TOKEN repo secret is not set yet; the Worker has no token and will log 'no token, skipping' until the owner creates it"

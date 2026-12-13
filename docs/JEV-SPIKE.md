@@ -47,7 +47,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m fetcher.fanout --out dist/pool.json --sources sources.json
 .venv/bin/python -m app.build --pool dist/pool.json --out dist
 cp .dev.vars.example .dev.vars
-npx wrangler@4.137.0 pages dev dist --port 8788 --kv INTERESTS --compatibility-date=2026-09-21
+npx wrangler@4.173.1 pages dev dist --port 8788 --kv INTERESTS --compatibility-date=2026-09-21
 ```
 
 - **What the commands do:** the fetch takes about 40 seconds and reads the public feeds, as the hourly job does. For a quick look without it, build from `tests/fixtures/golden_pool.json` instead (5 stories).
@@ -116,7 +116,7 @@ and Cloudflare Workers AI otherwise (to be added later).
 - **Where the key goes (never in the repo, never on the phone):**
   - live site: Cloudflare → Workers & Pages → almanac → Settings → Variables and Secrets
     → Secret `OPENROUTER_API_KEY`, or
-    `npx wrangler@4.137.0 pages secret put OPENROUTER_API_KEY --project-name almanac`;
+    `npx wrangler@4.173.1 pages secret put OPENROUTER_API_KEY --project-name almanac`;
   - hourly shadow run: GitHub → Settings → Secrets and variables → Actions → secret
     `OPENROUTER_API_KEY`; optional variable `JEV_DAILY_USD` (default 0.10);
   - local: `OPENROUTER_API_KEY=` in `.dev.vars` (git ignores it), with `JEV_MOCK` removed.

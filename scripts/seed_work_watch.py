@@ -42,7 +42,7 @@ import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-WRANGLER = ["npx", "--yes", "wrangler@4.137.0"]
+WRANGLER = ["npx", "--yes", "wrangler@4.173.1"]
 KEY_RE = re.compile(r"^[0-9a-f]{64}$")
 RULE_KEYS = ("id", "label", "tier", "terms", "pair_any", "exclude", "exact")
 

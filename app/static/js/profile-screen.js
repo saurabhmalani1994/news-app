@@ -58,6 +58,7 @@ import { buildDefaultProfile } from "./profile/default-profile.js";
 import { migrateProfile } from "./profile/migrate.js";
 import { formatDiff } from "./profile/diff.js";
 import { showToast, hideToast } from "./toast.js";
+import { watchedFetch } from "./access-lapse.js";
 import {
   LEVELS, levelOf, levelWord, withTopicLevel, withTopicField, withTopicMuted, boostsForTopic,
   withBoostAmount, withBoostRemoved, withStandingField, summariesMode, withSummaries, jevOtherSideOn, withJevOtherSide,
@@ -126,6 +127,8 @@ const historyOrTimeout = () => Promise.race([Promise.all([breadthReady, weeklyRe
 // before it is drawn, so its sections never move once shown.
 const FRONT_WAIT_MS = 4000;
 let front; // undefined while the read runs, then {input, rows}, or null when it failed
+// N2: the worker answers "/" from its cache, so this read says nothing about Access and
+// is not watched for a lapse (the page's own JSON reads below are).
 const frontReady = fetch("/")
   .then((response) => {
     if (!response.ok || response.redirected) throw new Error(`front page ${response.status}`);
@@ -396,7 +399,7 @@ function switchRow(key, label, sub, checked, onToggle) {
 }
 
 async function loadJson(path) {
-  const response = await fetch(path);
+  const response = await watchedFetch(path);
   if (!response.ok) throw new Error(`could not load ${path}: ${response.status}`);
   return response.json();
 }

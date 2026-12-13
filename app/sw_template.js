@@ -121,6 +121,44 @@ function isCacheable(response) {
   return Boolean(response) && response.type !== "error";
 }
 
+/** P1-1: the worker cannot show anything, so it tells the open pages that Cloudflare Access
+ * answered with a login or a refusal; sw-register.js passes it on to the sign-in banner.
+ * The cached copy is still served. `confirm`: a 401, 403 or HTML answer, which the page
+ * confirms with access-lapse.js's probe before showing anything (P1 review S1). The worker
+ * only runs on https or localhost, where no captive portal can forge an answer (S4). */
+async function notifyLapse(confirm = false) {
+  try {
+    for (const client of await self.clients.matchAll({ type: "window" })) client.postMessage({ type: "access-lapse", confirm });
+  } catch {
+    // no pages to tell
+  }
+}
+
+/** P1 review S3: a navigation's own page is not among matchAll's clients while it loads
+ * (it is the reserved client), so the message goes to event.resultingClientId once that
+ * client exists. clients.get waits for it in current browsers; the loop covers the rest.
+ * The page's queue holds the message until sw-register.js listens. */
+async function notifyLoadingPage(event, confirm) {
+  const id = event.resultingClientId;
+  if (!id) { await notifyLapse(confirm); return; }
+  for (let i = 0; i < 20; i++) {
+    let client;
+    try { client = await self.clients.get(id); } catch { client = undefined; }
+    if (client) { client.postMessage({ type: "access-lapse", confirm }); return; }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+
+function isRefusal(response) {
+  return Boolean(response) && (response.status === 401 || response.status === 403);
+}
+
+/** P1 review S2/S7: pool, jev and reserve files are JSON. Anything else (a login page, or
+ * the index page a host serves for a missing file) is never cached or served as them. */
+function isJson(response) {
+  return /json/i.test(response.headers?.get?.("content-type") || "");
+}
+
 const HOME_URL = new URL("/", self.location.origin).href;
 
 /** The key a page is cached under: the canonical pretty URL Pages serves it at, with
@@ -165,6 +203,8 @@ async function pageNetworkFirst(event) {
   const first = await Promise.race([network.catch(() => undefined), timedOut]);
   clearTimeout(timer);
   if (first && (first.ok || first.type === "opaqueredirect")) return first;
+  // Access refused: the cached page still shows, and the page being loaded gets the banner
+  if (isRefusal(first)) event.waitUntil(notifyLoadingPage(event, true));
   const cached = await cachedPage(await caches.open(SHELL_CACHE), request.url);
   if (cached) return cached;
   return first || network; // nothing cached: the network's own answer, or its error
@@ -193,15 +233,24 @@ async function poolNetworkFirst(request) {
   const cache = await caches.open(POOL_CACHE);
   let response;
   try {
-    response = await fetch(request);
+    // P1-1: redirects are not followed, so Access's login hop shows as an opaqueredirect
+    // (a followed cross-origin hop would only fail as an opaque network error).
+    response = await fetch(request, { redirect: "manual" });
   } catch {
     response = undefined;
   }
+  // P1-1: a 401/403, or (S7) a 200 that is not JSON, may be Access: the page confirms
+  if (isRefusal(response) || (response?.ok && !response.redirected && !isJson(response))) {
+    await notifyLapse(true);
+    return (await cache.match(request)) || Response.error();
+  }
   const failed = !response || response.redirected || response.type === "opaqueredirect";
   if (!failed) {
+    // a 5xx or 404 passes through uncached; the cached copy is kept
     if (isCacheable(response) && response.ok) await cache.put(request, response.clone());
     return response;
   }
+  if (response) await notifyLapse(); // a redirect or opaqueredirect: the login page
   return (await cache.match(request)) || Response.error();
 }
 

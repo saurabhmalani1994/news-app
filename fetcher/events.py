@@ -296,24 +296,32 @@ def _assign_ids(events, previous):
         for pe in previous["events"]:
             prev_articles[pe["id"]] = set().union(
                 *(previous["clusters"].get(c, set()) for c in pe["cluster_ids"]))
+    # Two events can share one entity (the same word groups clusters again once an
+    # earlier group used up the window), so pairs are keyed by position, never by
+    # entity: keying by entity let the later event shadow the earlier one, and the
+    # shadowed one's stable id was handed on while its fresh id collided with it.
     pairs = sorted(
-        (-len(e["_articles"] & arts), e["_entity"], pid)
-        for e in events for pid, arts in prev_articles.items() if e["_articles"] & arts
+        (-len(e["_articles"] & arts), e["_entity"], tuple(sorted(e["_cluster_ids"])), pid, i)
+        for i, e in enumerate(events) for pid, arts in prev_articles.items()
+        if e["_articles"] & arts
     )
-    taken, by_entity = set(), {e["_entity"]: e for e in events}
-    for _, ent, pid in pairs:
-        e = by_entity[ent]
+    taken = set()
+    for _, _, _, pid, i in pairs:
+        e = events[i]
         if "id" in e or pid in taken:
             continue
         e["id"] = pid
         taken.add(pid)
-    for e in sorted(events, key=lambda e: e["_entity"]):
+    for e in sorted(events, key=lambda e: (e["_entity"], sorted(e["_cluster_ids"]))):
         if "id" in e:
             continue
         eid = _base_id(e["_entity"])
-        if eid in taken:
-            digest = hashlib.sha256("|".join(sorted(e["_cluster_ids"])).encode()).hexdigest()[:6]
-            eid = f"{eid[:57]}-{digest}"
+        n = 0
+        while eid in taken:
+            seed = "|".join(sorted(e["_cluster_ids"])) + (f"#{n}" if n else "")
+            digest = hashlib.sha256(seed.encode()).hexdigest()[:6]
+            eid = f"{_base_id(e['_entity'])[:57]}-{digest}"
+            n += 1
         e["id"] = eid
         taken.add(eid)
 

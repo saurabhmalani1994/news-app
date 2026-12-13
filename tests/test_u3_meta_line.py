@@ -44,7 +44,7 @@ VN VU WF WS YE YT ZA ZM ZW
 # The fixture's twelve synthetic outlets stand in for real ones, long names and non-us
 # outlets among them, so leans and countries come from sources.json itself.
 REAL = ["business_times_sg", "the_conversation", "washington_examiner", "wsj_world", "independent_sg",
-        "dawn_pk", "npr", "al_jazeera", "wapo_politics", "economist_finance", "kyodo_news", "bbc_world"]
+        "dawn_pk", "npr", "al_jazeera", "wapo_politics", "economist_finance", "yonhap", "bbc_world"]
 BY_ID = {s["id"]: s for s in REPO_SOURCES}
 
 
@@ -66,7 +66,7 @@ def test_the_iso_list_is_the_full_assigned_set():
 
 
 def test_every_source_has_a_valid_home_country():
-    assert len(REPO_SOURCES) == 112  # B4 added the eleven section 3 feeds, B10 four more
+    assert len(REPO_SOURCES) == 110  # P1-3 dropped two dead feeds; B4 added the eleven section 3 feeds, B10 four more
     for s in REPO_SOURCES:
         assert s.get("country") in ISO_3166_ALPHA2, (s["id"], s.get("country"))
 

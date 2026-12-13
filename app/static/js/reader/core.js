@@ -8,6 +8,8 @@
 // (R12). Its body_html is raw feed HTML: nothing here reads it as markup. The view hands
 // it to S37's sanitizeBody, which returns a DocumentFragment (R26).
 
+import { watchedFetch } from "../access-lapse.js";
+
 /** The article id shape the contract allows; anything else never reaches a URL. */
 export const BODY_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const WEB_URL = /^https?:\/\/[^\s]+$/i;
@@ -76,7 +78,7 @@ export async function loadBody(id, { fetchFn = globalThis.fetch, cache = null, o
   let response;
   try {
     const signal = typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(timeoutMs) : undefined;
-    response = await fetchFn(bodyPath(id), { credentials: "same-origin", signal });
+    response = await watchedFetch(bodyPath(id), { credentials: "same-origin", signal }, { fetchImpl: fetchFn });
   } catch {
     return { state: online() ? "error" : "offline" };
   }

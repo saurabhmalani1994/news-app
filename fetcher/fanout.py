@@ -94,7 +94,7 @@ from fetcher.taxonomy import validate_sources_taxonomy
 from fetcher.geo import tag_countries, tag_geo
 from fetcher import best_version, locality
 from fetcher.topics import hard_news_topics, load_topics, tag_article
-from fetcher.health import compute_source_health, fetch_previous_pool, parse_previous_health
+from fetcher.health import compute_source_health, streak_log_lines, fetch_previous_pool, parse_previous_health
 from fetcher import keep_rule
 from fetcher.jev_switch import jev_paused
 from fetcher.state import (DEFAULT_STATE_PATH, embed_budget_from, first_seen_from, load_state, select_dropped_from,
@@ -221,22 +221,35 @@ def load_sources(path):
     return sources
 
 
+class TransportState(str):
+    """A transport state word ("http_error", "timeout") that also carries the last HTTP
+    status code seen, when there was one. Compares equal to the plain string, so every
+    caller that treats the state as a str is unchanged."""
+    http_code = None
+
+
+def _transport_state(word, code=None):
+    state = TransportState(word)
+    state.http_code = code
+    return state
+
+
 def _fetch_with_retry(url, fetch_fn, timeout, retries):
     """Return (data, None) on success, or (None, state) after exhausting retries."""
-    last_state = "http_error"
+    last_state = _transport_state("http_error")
     for _ in range(retries + 1):
         try:
             return fetch_fn(url, timeout=timeout), None
-        except FeedError:
-            last_state = "http_error"
-        except urllib.error.HTTPError:
-            last_state = "http_error"
+        except FeedError as exc:
+            last_state = _transport_state("http_error", exc.http_code)
+        except urllib.error.HTTPError as exc:
+            last_state = _transport_state("http_error", exc.code)
         except (socket.timeout, TimeoutError):
-            last_state = "timeout"
+            last_state = _transport_state("timeout")
         except urllib.error.URLError as exc:
-            last_state = "timeout" if isinstance(exc.reason, (socket.timeout, TimeoutError)) else "http_error"
+            last_state = _transport_state("timeout" if isinstance(exc.reason, (socket.timeout, TimeoutError)) else "http_error")
         except OSError:
-            last_state = "http_error"
+            last_state = _transport_state("http_error")
     return None, last_state
 
 
@@ -427,18 +440,18 @@ def build_pool_fanout(sources, fetch_results, now, per_source_cap=PER_SOURCE_CAP
         data, transport_state = fetch_results[sid]
         if data is None:
             feed_states[transport_state] += 1
-            run_states[sid] = (transport_state, 0, None)
+            run_states[sid] = (transport_state, 0, None, getattr(transport_state, "http_code", None))
             continue
         try:
             root = parse_xml(data, leniency)
         except FeedError:
             feed_states["parse_error"] += 1
-            run_states[sid] = ("parse_error", 0, None)
+            run_states[sid] = ("parse_error", 0, None, getattr(data, "http_status", None))
             continue
         items, kind = iter_feed_items(root)
         if not items:
             feed_states["empty"] += 1
-            run_states[sid] = ("empty", 0, None)
+            run_states[sid] = ("empty", 0, None, getattr(data, "http_status", None))
             continue
         feed_states["ok"] += 1
         fetched_total += len(items)
@@ -1107,6 +1120,8 @@ def main(argv=None):
         f"unhealthy_sources={len(unhealthy)}/{len(sources)} {json.dumps(unhealthy)} "
         f"streaks[error,empty]={json.dumps(watch)}"
     )
+    for line in streak_log_lines(pool["source_health"]):
+        print(line)
     routed = sorted(s["id"] for s in sources if _route_for(s) != "direct")
     print(f"routes={json.dumps(c['routes'])} routed_sources={json.dumps(routed)}")
     ps = c["primary_source"]

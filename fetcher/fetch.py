@@ -51,7 +51,14 @@ DECL_ENCODING_RE = re.compile(rb"^\s*<\?xml[^>]*encoding=[\"']([A-Za-z0-9._-]+)[
 
 
 class FeedError(Exception):
-    pass
+    """A feed that cannot be used. http_code is the HTTP status of the response when one
+    was received (an oversized feed), else None."""
+    http_code = None
+
+
+class FeedBytes(bytes):
+    """A feed body that also carries the HTTP status of the response it came from."""
+    http_status = None
 
 
 FEED_ACCEPT = "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5"
@@ -66,9 +73,14 @@ def fetch_feed(url, timeout=20):
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         data = resp.read(MAX_BYTES + 1)
+        status = getattr(resp, "status", None)
     if len(data) > MAX_BYTES:
-        raise FeedError(f"feed larger than {MAX_BYTES} bytes")
-    return data
+        err = FeedError(f"feed larger than {MAX_BYTES} bytes")
+        err.http_code = status
+        raise err
+    body = FeedBytes(data)
+    body.http_status = status
+    return body
 
 
 def _repair(data, leniency):

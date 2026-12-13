@@ -354,7 +354,7 @@ def test_publish_uploads_the_dump_only_on_a_dispatch_that_asks():
     assert re.search(r"dump_candidates:[\s\S]*?type: boolean[\s\S]*?default: false", on)
     assert on.count("cron:") == 1  # the hourly schedule is unchanged, nothing added
     gate = "github.event_name == 'workflow_dispatch' && inputs.dump_candidates"
-    upload = wf.split("uses: actions/upload-artifact@v4")
+    upload = re.split(r"uses: actions/upload-artifact@v\d+", wf)
     assert len(upload) == 2, "exactly one upload step"
     step = upload[0].rsplit("- name:", 1)[1] + upload[1].split("- name:", 1)[0]
     assert f"if: ${{{{ !cancelled() && {gate} }}}}" in step
